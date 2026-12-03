@@ -28,6 +28,10 @@
     .log-status.warn { background:#fff7ed; color:#ea580c }
     .log-status.err { background:#fef2f2; color:#dc2626 }
     .log-muted { color:#888 }
+    .log-actions { display:flex; align-items:center; gap:6px }
+    .log-action-btn { height:24px; padding:0 8px; border:1px solid #e5e5e5; border-radius:7px; background:#fff; color:#555; font-size:11px; font-weight:650; cursor:pointer; white-space:nowrap }
+    .log-action-btn:hover { background:#f6f6f6; color:#111 }
+    .log-action-btn.is-danger:hover { border-color:#fecaca; background:#fef2f2; color:#dc2626 }
     .pager { display:flex; align-items:center; justify-content:flex-end; gap:10px; padding:12px 14px; border-top:1px solid #eee; background:#fff }
     .pager-info { font-size:12px; color:var(--fg-muted); white-space:nowrap }
     .pager-btn { height:32px; padding:0 12px; border:1px solid #ddd; border-radius:8px; background:#fff; color:#111; font-size:12px; font-weight:650; cursor:pointer }
@@ -89,10 +93,11 @@
           <th>耗时</th>
           <th>入参</th>
           <th>出参</th>
+          <th>操作</th>
         </tr>
       </thead>
       <tbody id="log-rows">
-        <tr><td colspan="11" class="loading-cell">加载中…</td></tr>
+        <tr><td colspan="12" class="loading-cell">加载中…</td></tr>
       </tbody>
     </table>
     <div class="pager" id="log-pager">
@@ -184,7 +189,50 @@ function routeTitle(item) {
   const routing = item?.routing || {};
   const route = routing.route || '—';
   const fallbackCount = Number(routing.fallback_count || 0);
-  return `${route} · ${fallbackCount}次降级`;
+  const penalty = Number(routing.model_penalty_level || 0);
+  const penaltyText = penalty > 0 ? ` · 惩罚${penalty}级` : '';
+  return `${route} · ${fallbackCount}次降级${penaltyText}`;
+}
+
+function renderModelActions(item) {
+  const model = actualModel(item);
+  if (!model || model === '—') return '<span class="log-muted">—</span>';
+  const escaped = esc(model);
+  return `<div class="log-actions"><button type="button" class="log-action-btn" data-model-action="disable" data-model="${escaped}">禁用</button><button type="button" class="log-action-btn is-danger" data-model-action="remove_mapping" data-model="${escaped}">移除映射</button></div>`;
+}
+
+async function controlModel(action, model) {
+  if (!model || model === '—') return;
+  const labels = {
+    disable: `禁用模型 ${model}？禁用后不会再被任何映射选中，可在模型映射页恢复。`,
+    remove_mapping: `把 ${model} 从所有模型映射中移除？`,
+  };
+  if (!window.confirm(labels[action] || `对 ${model} 执行该操作？`)) return;
+  try {
+    const res = await fetch(`${ADMIN_API}/model-control`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminAuthKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, action }),
+    });
+    const text = await res.text();
+    let body = null;
+    try { body = text ? JSON.parse(text) : null; } catch { body = text; }
+    if (!res.ok) {
+      const detail = typeof body === 'string'
+        ? body
+        : (body?.error?.message || body?.detail || res.statusText);
+      throw new Error(detail);
+    }
+    if (action === 'remove_mapping') {
+      const aliases = (body?.removed_aliases || []).join('、');
+      window.showToast?.(aliases ? `已从 ${aliases} 移除` : '该模型不在任何映射中', 'success');
+    } else {
+      window.showToast?.(action === 'disable' ? '模型已禁用' : '模型已恢复', 'success');
+    }
+    await loadLogs();
+  } catch (error) {
+    window.showToast?.(`操作失败：${error.message}`, 'error');
+  }
 }
 
 function renderRouteDetail(item) {
@@ -321,7 +369,7 @@ function renderRows() {
   document.getElementById('prev-page').disabled = currentPage <= 1;
   document.getElementById('next-page').disabled = currentPage >= pageCount;
   if (!requestLogs.length) {
-    rows.innerHTML = `<tr><td colspan="11" class="loading-cell">${statusFilter === 'all' ? '暂无日志' : '暂无符合条件的日志'}</td></tr>`;
+    rows.innerHTML = `<tr><td colspan="12" class="loading-cell">${statusFilter === 'all' ? '暂无日志' : '暂无符合条件的日志'}</td></tr>`;
     return;
   }
   rows.innerHTML = requestLogs.map((item, index) => `
@@ -337,9 +385,13 @@ function renderRows() {
       <td>${esc(item.duration_ms)} ms</td>
       <td>${fmtBytes(item.request?.bytes)}${item.request?.truncated ? ' <span class="log-muted">截断</span>' : ''}</td>
       <td>${fmtBytes(item.response?.bytes)}${item.response?.truncated ? ' <span class="log-muted">截断</span>' : ''}</td>
+      <td>${renderModelActions(item)}</td>
     </tr>`).join('');
   rows.querySelectorAll('tr[data-index]').forEach((row) => {
-    row.addEventListener('click', () => openDetail(requestLogs[Number(row.dataset.index)]));
+    row.addEventListener('click', (event) => {
+      if (event.target.closest('[data-model-action]')) return;
+      openDetail(requestLogs[Number(row.dataset.index)]);
+    });
   });
 }
 
@@ -460,6 +512,12 @@ function waitI18n() {
   document.getElementById('copy-all-btn').addEventListener('click', () => copyDetail('all'));
   document.getElementById('copy-request-btn').addEventListener('click', () => copyDetail('request'));
   document.getElementById('copy-response-btn').addEventListener('click', () => copyDetail('response'));
+  document.getElementById('log-rows').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-model-action]');
+    if (!button) return;
+    event.stopPropagation();
+    controlModel(button.dataset.modelAction, button.dataset.model);
+  });
   document.getElementById('detail-overlay').addEventListener('click', (event) => {
     if (event.target === event.currentTarget) closeDetail();
   });
@@ -470,7 +528,7 @@ function waitI18n() {
   try {
     await loadLogs();
   } catch (e) {
-    document.getElementById('log-rows').innerHTML = '<tr><td colspan="11" class="error-cell">加载失败</td></tr>';
+    document.getElementById('log-rows').innerHTML = '<tr><td colspan="12" class="error-cell">加载失败</td></tr>';
     window.showToast?.('请求日志加载失败', 'error');
   }
 })();

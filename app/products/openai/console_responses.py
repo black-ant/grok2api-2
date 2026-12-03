@@ -28,6 +28,7 @@ from app.dataplane.reverse.protocol.xai_console_chat import (
     stream_console_chat,
 )
 from app.products._account_selection import reserve_account, selection_max_retries
+from app.products._model_fallback import note_model_failure, note_model_success
 from app.products.openai.chat import _configured_retry_codes, _should_retry_upstream
 from ._format import (
     make_resp_object,
@@ -296,6 +297,10 @@ async def create(
                         asyncio.create_task(
                             _fail_sync(token, selected_mode_id, fail_exc)
                         ).add_done_callback(_log_task_exception)
+                    if success:
+                        note_model_success(model)
+                    elif fail_exc is not None:
+                        note_model_failure(cfg, model, fail_exc)
 
                 if success or not _retry:
                     return
@@ -392,6 +397,10 @@ async def create(
                 asyncio.create_task(
                     _fail_sync(token, selected_mode_id, fail_exc)
                 ).add_done_callback(_log_task_exception)
+            if success:
+                note_model_success(model)
+            elif fail_exc is not None:
+                note_model_failure(cfg, model, fail_exc)
 
     raise RateLimitError("No available accounts after retries")
 

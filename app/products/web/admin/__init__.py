@@ -79,6 +79,13 @@ class ModelMappingAppendRequest(BaseModel):
     model: str
 
 
+class ModelControlRequest(BaseModel):
+    """Disable/enable a model or drop it from every virtual-model pool."""
+
+    model: str
+    action: Literal["disable", "enable", "remove_mapping"]
+
+
 _MODEL_MAPPING_MUTATION_LOCK = asyncio.Lock()
 
 
@@ -109,6 +116,37 @@ def _alias_pool_snapshot(aliases: dict[str, Any]) -> dict[str, dict[str, list[st
             "degraded": list(pool.get("degraded") or []),
         }
     return snapshot
+
+
+def _remove_model_from_aliases(
+    aliases: dict[str, Any], model_name: str
+) -> list[str]:
+    """Drop *model_name* from every alias pool; return affected alias names."""
+
+    removed: list[str] = []
+    for alias_name, pool in aliases.items():
+        if not isinstance(pool, dict):
+            continue
+        changed = False
+        for key in ("stable", "degraded"):
+            items = list(pool.get(key) or [])
+            filtered = [str(item) for item in items if str(item) != model_name]
+            if len(filtered) != len(items):
+                pool[key] = filtered
+                changed = True
+        if changed:
+            removed.append(str(alias_name))
+    return removed
+
+
+def _aliases_with_empty_pool(aliases: dict[str, Any]) -> list[str]:
+    empty: list[str] = []
+    for alias_name, pool in aliases.items():
+        if not isinstance(pool, dict):
+            continue
+        if not (pool.get("stable") or pool.get("degraded")):
+            empty.append(str(alias_name))
+    return empty
 
 
 def _sanitize_text(value: Any, *, remove_all_spaces: bool = False) -> str:
@@ -446,6 +484,7 @@ async def get_model_mapping():
             "data": {
                 "aliases": aliases,
                 "models": models,
+                "disabled": sorted(model_registry.disabled_models()),
             },
         }),
         media_type="application/json",
@@ -524,6 +563,83 @@ async def append_model_mapping(req: ModelMappingAppendRequest):
         "added": added,
         "mutation_id": mutation_id,
         "data": {"aliases": saved_aliases},
+    }
+
+
+@router.post("/model-control", tags=[_TAG_ADMIN_SYSTEM])
+async def control_model(req: ModelControlRequest):
+    """Disable/enable a model or drop it from every virtual-model pool."""
+    model_name = req.model.strip()
+    action = req.action
+    if not model_name:
+        raise ValidationError("model must not be empty", param="model")
+    if model_registry.get(model_name) is None:
+        raise ValidationError(
+            f"Unknown model: {model_name}",
+            param="model",
+            code="unknown_model",
+        )
+
+    mutation_id = uuid.uuid4().hex[:12]
+    async with _MODEL_MAPPING_MUTATION_LOCK:
+        await config.load()
+        if action in ("disable", "enable"):
+            disabled = list(dict.fromkeys(config.get_list("models.disabled", [])))
+            if action == "disable":
+                if model_name not in disabled:
+                    disabled.append(model_name)
+            else:
+                disabled = [item for item in disabled if item != model_name]
+            await config.update({"models": {"disabled": disabled}})
+            await config.load()
+            model_aliases.reset_runtime_state()
+            logger.info(
+                "admin model control: mutation_id={} action={} model={} disabled={}",
+                mutation_id,
+                action,
+                model_name,
+                disabled,
+            )
+            return {
+                "status": "success",
+                "action": action,
+                "model": model_name,
+                "disabled": disabled,
+                "mutation_id": mutation_id,
+            }
+
+        aliases = model_aliases.alias_config_map()
+        empty_before = set(_aliases_with_empty_pool(aliases))
+        removed = _remove_model_from_aliases(aliases, model_name)
+        empty = [
+            name
+            for name in _aliases_with_empty_pool(aliases)
+            if name not in empty_before
+        ]
+        if empty:
+            raise ValidationError(
+                f"{', '.join(empty)} would lose every candidate model; disable the model instead",
+                param="model",
+                code="alias_would_be_empty",
+            )
+        normalized = model_aliases.normalize_alias_config(aliases)
+        for alias_name, alias_cfg in model_aliases.alias_config_map().items():
+            normalized.setdefault(alias_name, alias_cfg)
+        await config.update({"models": {"aliases": normalized}})
+        await config.load()
+        model_aliases.reset_runtime_state()
+    logger.info(
+        "admin model control: mutation_id={} action=remove_mapping model={} aliases={}",
+        mutation_id,
+        model_name,
+        removed,
+    )
+    return {
+        "status": "success",
+        "action": action,
+        "model": model_name,
+        "removed_aliases": removed,
+        "mutation_id": mutation_id,
     }
 
 

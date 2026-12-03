@@ -14,29 +14,40 @@
     .page-actions { display:flex; gap:8px; align-items:center }
     .mapping-card { background:#fff; border:1px solid #e8e3d8; border-radius:18px; overflow:hidden; box-shadow:0 10px 30px rgba(21,18,14,.05) }
     .mapping-form { display:grid }
-    .alias-row { display:grid; grid-template-columns:112px minmax(0,1fr); gap:18px; align-items:start; padding:18px 20px; border-bottom:1px solid #eee7dc; background:linear-gradient(180deg,#fff,#fffdf9) }
+    .alias-row { display:grid; gap:12px; padding:16px 18px 18px; border-bottom:1px solid #eee7dc; background:#fff }
     .alias-row:last-child { border-bottom:none }
-    .alias-name { display:grid; align-content:center; justify-items:center; gap:2px; min-height:46px; border-radius:14px; background:#111; color:#fff; -webkit-text-fill-color:#fff; font-weight:850; letter-spacing:.06em; box-shadow:inset 0 -1px 0 rgba(255,255,255,.16), 0 8px 18px rgba(17,17,17,.08) }
-    .alias-name small { font-size:10px; font-weight:650; letter-spacing:0; opacity:.68 }
-    .model-picker { display:grid; gap:12px; min-width:0 }
-    .pool-block { display:grid; gap:8px; padding:12px; border:1px solid #e8e1d6; border-radius:14px; background:#fffdf9 }
-    .pool-block.is-degraded { background:#fffaf4 }
-    .pool-head { display:flex; align-items:center; justify-content:space-between; gap:8px; color:#24201b; font-size:12px; font-weight:800 }
-    .pool-head small { color:#8a8174; font-size:11px; font-weight:650 }
-    .model-actions { display:grid; grid-template-columns:minmax(260px,520px) auto; align-items:center; gap:8px }
-    .model-actions select { width:100%; height:36px; min-width:0; border:1px solid #d8d2c7; border-radius:11px; background:#fff; padding:0 11px; font:inherit; box-shadow:inset 0 1px 0 rgba(255,255,255,.6) }
+    .alias-row-head { display:flex; align-items:center; flex-wrap:wrap; gap:10px }
+    .alias-name { display:inline-flex; align-items:center; gap:7px; height:30px; padding:0 12px; border-radius:10px; background:#171411; color:#fff; -webkit-text-fill-color:#fff; font-size:13px; font-weight:850; letter-spacing:.06em; box-shadow:0 6px 14px rgba(17,17,17,.10) }
+    .alias-name small { font-size:10px; font-weight:600; letter-spacing:0; opacity:.62 }
+    .alias-tools { display:flex; align-items:center; gap:12px; margin-left:auto }
+    .pool-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,.72fr); gap:12px }
+    .pool-block { display:grid; align-content:start; gap:10px; padding:12px 13px 13px; border:1px solid #ece5d9; border-radius:13px; background:#fffdf9 }
+    .pool-block.is-degraded { border-color:#f0e2cd; background:#fffbf5 }
+    .pool-head { display:flex; align-items:center; gap:8px; min-height:22px }
+    .pool-name { color:#24201b; font-size:12.5px; font-weight:850 }
+    .pool-hint { color:#9a8f81; font-size:11px; font-weight:650; white-space:nowrap }
+    .pool-head-right { display:inline-flex; align-items:center; gap:8px; margin-left:auto }
+    .strategy-switch { display:inline-flex; padding:2px; border:1px solid #ece2d3; border-radius:999px; background:#f6f0e7 }
+    .strategy-btn { height:19px; padding:0 8px; border:0; border-radius:999px; background:transparent; color:#8a8174; font-size:10px; font-weight:800; cursor:pointer }
+    .strategy-btn.is-active { background:#171411; color:#fff }
+    .model-actions { display:flex; align-items:center; gap:8px }
+    .model-actions select { flex:1 1 auto; min-width:0; height:34px; border:1px solid #e2dbcf; border-radius:9px; background:#fff; padding:0 10px; font-size:12px; box-shadow:inset 0 1px 0 rgba(255,255,255,.6) }
     .model-actions select:focus { border-color:#111; box-shadow:0 0 0 3px rgba(17,17,17,.06) }
-    .alias-settings { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding-top:1px }
-    .alias-setting { display:inline-flex; align-items:center; gap:8px; color:#5c5348; font-size:12px; font-weight:750 }
-    .alias-setting input { width:72px; height:32px; padding:0 8px; border:1px solid #d8d2c7; border-radius:10px; background:#fff; color:#111; font:inherit; text-align:right; box-sizing:border-box }
+    .model-actions .btn-line { flex:0 0 auto; height:34px; padding:0 14px; border-radius:9px; font-size:12px }
+    .alias-settings { display:flex; align-items:center; flex-wrap:wrap; gap:8px }
+    .alias-setting { display:inline-flex; align-items:center; gap:7px; color:#5c5348; font-size:12px; font-weight:750 }
+    .alias-setting input { width:64px; height:30px; padding:0 8px; border:1px solid #e2dbcf; border-radius:9px; background:#fff; color:#111; font:inherit; text-align:right; box-sizing:border-box }
     .alias-setting input:focus { border-color:#111; outline:none; box-shadow:0 0 0 3px rgba(17,17,17,.06) }
     .alias-setting-hint { color:#9a8f81; font-size:11px }
-    .ordered-list { display:flex; flex-wrap:wrap; gap:8px; min-height:30px; align-items:center }
-    .ordered-item { display:inline-flex; align-items:center; gap:7px; max-width:100%; min-height:30px; padding:0 7px 0 10px; border:1px solid #e6dccd; border-radius:999px; background:#f6f0e7; color:#181511; font-size:12px; font-weight:700; box-shadow:0 1px 0 rgba(255,255,255,.72) }
+    .ordered-list { display:flex; flex-wrap:wrap; gap:6px; min-height:28px; align-items:center }
+    .ordered-item { display:inline-flex; align-items:center; gap:6px; max-width:100%; min-height:28px; padding:0 6px 0 7px; border:1px solid #e9e2d7; border-radius:8px; background:#fff; color:#1c1814; font-size:11.5px; font-weight:700; box-shadow:0 1px 0 rgba(255,255,255,.9) }
     .ordered-text { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-    .ordered-item button { flex:0 0 auto; width:18px; height:18px; border-radius:999px; border:1px solid #d9cfbf; background:#e9dfd0; color:#171411; cursor:pointer; line-height:16px; font-weight:800 }
-    .ordered-item button:hover { background:#111; border-color:#111; color:#fff; -webkit-text-fill-color:#fff }
-    .muted { display:inline-flex; align-items:center; height:30px; color:#8a8174; font-size:12px }
+    .ordered-rank { display:inline-flex; align-items:center; justify-content:center; min-width:15px; height:15px; padding:0 3px; border-radius:4px; background:#f4efe6; color:#8a6a3a; font-size:9.5px; font-weight:800; font-variant-numeric:tabular-nums }
+    .ordered-item button { flex:0 0 auto; width:17px; height:17px; padding:0; border:0; border-radius:6px; background:transparent; color:#a29484; cursor:pointer; line-height:15px; font-weight:800; font-size:11px }
+    .ordered-item button:disabled { opacity:.25; cursor:default }
+    .ordered-item button:hover:not(:disabled) { background:#171411; color:#fff; -webkit-text-fill-color:#fff }
+    .ordered-move { display:inline-flex; align-items:center; gap:1px }
+    .ordered-move-btn { font-size:9px !important; line-height:13px !important }
     .status { display:inline-flex; align-items:center; height:28px; padding:0 10px; border:1px solid #eee7dc; border-radius:999px; background:#fffdf9; font-size:12px; color:#766d60; white-space:nowrap }
     .btn-line { height:36px; padding:0 13px; border:1px solid #d8d2c7; border-radius:11px; background:#fff; color:#222; font-weight:700; box-shadow:0 1px 0 rgba(255,255,255,.8) }
     .btn-line:hover { border-color:#111; background:#fffdf8 }
@@ -53,6 +64,10 @@
     .models-modal-head-row, .models-modal-row { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 70px minmax(120px,1fr) minmax(150px,1.1fr); gap:10px; align-items:center; padding:8px 10px }
     .models-modal-head-row { color:#8a8174; font-size:11px; font-weight:800; letter-spacing:.03em; border-bottom:1px solid #eee7dc; flex-shrink:0 }
     .models-modal-list { overflow-y:auto; min-height:180px }
+    .models-disabled-bar { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:10px; padding:8px 10px; border:1px dashed #e5d6c2; border-radius:10px; background:#fffaf3; color:#8a6a3a; font-size:11px; flex-shrink:0 }
+    .models-disabled-chip { display:inline-flex; align-items:center; gap:6px; padding:2px 4px 2px 8px; border:1px solid #eedcc2; border-radius:999px; background:#fff; color:#5c5348; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:11px }
+    .models-disabled-chip button { height:20px; padding:0 7px; border:0; border-radius:999px; background:#f6ece0; color:#8a5a18; font-size:10px; font-weight:800; cursor:pointer }
+    .models-disabled-chip button:hover { background:#efdcc6 }
     .models-modal-row { border-bottom:1px solid #f3ede3; font-size:13px }
     .models-modal-row:last-child { border-bottom:none }
     .models-modal-id { font-weight:750; color:#181511; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
@@ -79,13 +94,16 @@
     .free-check-status.is-running { background:#eee8ff; color:#6545a8 }
     .free-check-message { margin-top:4px; font-size:12px; line-height:1.45; color:#4f473d }
     .free-check-meta { margin-top:3px; font-size:11px; color:#9a8f81 }
+    @media (max-width: 980px) {
+      .pool-grid { grid-template-columns:1fr }
+    }
     @media (max-width: 760px) {
       .page-hd { align-items:flex-start; flex-direction:column }
       .page-actions { width:100%; flex-wrap:wrap }
-      .alias-row { grid-template-columns:1fr }
-      .alias-name { justify-content:flex-start; padding:0 12px }
-      .model-actions { grid-template-columns:1fr }
-      .model-options { grid-template-columns:1fr }
+      .alias-row-head { align-items:flex-start }
+      .alias-tools { width:100%; margin-left:0; flex-wrap:wrap }
+      .model-actions { flex-wrap:wrap }
+      .model-actions .btn-line { flex:0 0 auto }
       .models-modal-head-row, .models-modal-row { grid-template-columns:minmax(0,1fr) 62px 115px 132px }
       .models-modal-name-cell { display:none }
       .free-check-row { grid-template-columns:minmax(0,1fr) 72px 84px }
@@ -121,6 +139,7 @@
       <div class="modal-title" id="models-modal-title">可用模型</div>
       <button type="button" class="btn btn-ghost btn-sm" data-models-close>关闭</button>
     </div>
+    <div class="models-disabled-bar" id="models-disabled-bar" hidden></div>
     <div class="models-modal-table">
       <div class="models-modal-head-row">
         <span>模型 ID</span>
@@ -197,7 +216,7 @@ function uniqueModels(value) {
 
 function normalizePool(value) {
   if (Array.isArray(value)) {
-    return { stable: uniqueModels(value), degraded: [], stable_ratio: 95, degraded_ratio: 5, auto_promote_after_sec: DEFAULT_AUTO_PROMOTE_AFTER_SEC };
+    return { stable: uniqueModels(value), degraded: [], stable_ratio: 95, degraded_ratio: 5, auto_promote_after_sec: DEFAULT_AUTO_PROMOTE_AFTER_SEC, strategy: 'priority' };
   }
   const source = value && typeof value === 'object' ? value : {};
   const stable = uniqueModels(source.stable);
@@ -207,6 +226,7 @@ function normalizePool(value) {
     stable_ratio: Number.isFinite(Number(source.stable_ratio)) ? Number(source.stable_ratio) : 95,
     degraded_ratio: Number.isFinite(Number(source.degraded_ratio)) ? Number(source.degraded_ratio) : 5,
     auto_promote_after_sec: Number.isFinite(Number(source.auto_promote_after_sec)) ? Math.max(0, Number(source.auto_promote_after_sec)) : DEFAULT_AUTO_PROMOTE_AFTER_SEC,
+    strategy: source.strategy === 'round_robin' ? 'round_robin' : 'priority',
   };
 }
 
@@ -396,17 +416,22 @@ function formatSeconds(value) {
 
 function degradationStatus(item) {
   const state = item.degradation || {};
-  const count = Number(state.consecutive_rate_limits || 0);
+  const count = Number(state.consecutive_failures || state.consecutive_rate_limits || 0);
+  const level = Number(state.penalty_level || 0);
+  const suffix = level > 0 ? ` · 惩罚 ${level} 级` : '';
   if (!state.status || state.status === 'normal') {
     return '<span class="models-modal-degradation">正常</span>';
   }
   if (state.status === 'cooling') {
-    return `<span class="models-modal-degradation is-cooling">连续 ${count} 次 · ${formatSeconds(state.cooldown_remaining_sec)}</span>`;
+    return `<span class="models-modal-degradation is-cooling">连续 ${count} 次 · ${formatSeconds(state.cooldown_remaining_sec)}${suffix}</span>`;
   }
   if (state.status === 'probe') {
-    return `<span class="models-modal-degradation is-probe">连续 ${count} 次 · 探测中</span>`;
+    return `<span class="models-modal-degradation is-probe">连续 ${count} 次 · 探测中${suffix}</span>`;
   }
-  return `<span class="models-modal-degradation is-ready">连续 ${count} 次 · 待探测</span>`;
+  if (state.status === 'penalized') {
+    return `<span class="models-modal-degradation is-ready">惩罚 ${level} 级 · 待恢复</span>`;
+  }
+  return `<span class="models-modal-degradation is-ready">连续 ${count} 次 · 待探测${suffix}</span>`;
 }
 
 function renderModelRow(item) {
@@ -426,12 +451,40 @@ async function loadModelsModal(showLoading = false) {
   try {
     const payload = await apiFetch('/model-mapping');
     const models = payload?.data?.models || [];
+    renderDisabledBar(payload?.data?.disabled || []);
     document.getElementById('models-modal-title').textContent = `可用模型 · ${models.length}`;
     list.innerHTML = models.length
       ? models.map(renderModelRow).join('')
       : '<span class="muted">无可用模型</span>';
   } catch (error) {
     if (showLoading) list.innerHTML = `<span class="muted">${esc(error.message)}</span>`;
+  }
+}
+
+function renderDisabledBar(disabled) {
+  const bar = document.getElementById('models-disabled-bar');
+  if (!bar) return;
+  if (!disabled.length) {
+    bar.hidden = true;
+    bar.innerHTML = '';
+    return;
+  }
+  bar.hidden = false;
+  bar.innerHTML = `<span>已禁用</span>${disabled.map((id) => `<span class="models-disabled-chip">${esc(id)}<button type="button" data-enable-model="${esc(id)}">恢复</button></span>`).join('')}`;
+}
+
+async function restoreModel(model) {
+  try {
+    await apiFetch('/model-control', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, action: 'enable' }),
+    });
+    window.showToast?.('模型已恢复', 'success');
+    await loadModelsModal(false);
+    await loadMapping();
+  } catch (error) {
+    window.showToast?.(`恢复失败：${error.message}`, 'error');
   }
 }
 
@@ -477,12 +530,49 @@ function addCandidate(aliasName, poolName) {
   render();
 }
 
-function renderPool(aliasName, poolName, label, hint) {
+function poolHint(aliasName, poolName) {
+  const pool = draftAliases[aliasName] || {};
+  if (poolName === 'degraded') return '5% · 成功或超时升级';
+  const ratio = Number.isFinite(Number(pool.stable_ratio)) ? Number(pool.stable_ratio) : 95;
+  return `${ratio}% · ${pool.strategy === 'round_robin' ? '池内轮询' : '按顺序优先'}`;
+}
+
+function setPoolStrategy(aliasName, strategy) {
+  const pool = draftAliases[aliasName];
+  if (!pool) return;
+  pool.strategy = strategy === 'round_robin' ? 'round_robin' : 'priority';
+  render();
+}
+
+function moveCandidate(aliasName, poolName, modelId, delta) {
+  const pool = draftAliases[aliasName];
+  const list = pool?.[poolName];
+  if (!Array.isArray(list)) return;
+  const index = list.indexOf(modelId);
+  const target = index + delta;
+  if (index < 0 || target < 0 || target >= list.length) return;
+  [list[index], list[target]] = [list[target], list[index]];
+  render();
+}
+
+function renderStrategySwitch(aliasName) {
+  const pool = draftAliases[aliasName] || {};
+  const active = pool.strategy === 'round_robin' ? 'round_robin' : 'priority';
+  return `<span class="strategy-switch"><button type="button" class="strategy-btn ${active === 'priority' ? 'is-active' : ''}" onclick="setPoolStrategy('${esc(aliasName)}','priority')">优先</button><button type="button" class="strategy-btn ${active === 'round_robin' ? 'is-active' : ''}" onclick="setPoolStrategy('${esc(aliasName)}','round_robin')">轮询</button></span>`;
+}
+
+function renderCandidateChip(aliasName, poolName, modelId, index, total) {
+  const upDisabled = index <= 0 ? ' disabled' : '';
+  const downDisabled = index >= total - 1 ? ' disabled' : '';
+  return `<span class="ordered-item"><span class="ordered-rank">${index + 1}</span><span class="ordered-text">${esc(modelId)}</span><span class="ordered-move"><button type="button" class="ordered-move-btn" aria-label="上移 ${esc(modelId)}"${upDisabled} onclick="moveCandidate('${esc(aliasName)}','${esc(poolName)}','${esc(modelId)}',-1)">↑</button><button type="button" class="ordered-move-btn" aria-label="下移 ${esc(modelId)}"${downDisabled} onclick="moveCandidate('${esc(aliasName)}','${esc(poolName)}','${esc(modelId)}',1)">↓</button></span><button type="button" aria-label="移除 ${esc(modelId)}" onclick="removeCandidate('${esc(aliasName)}','${esc(poolName)}','${esc(modelId)}')">×</button></span>`;
+}
+
+function renderPool(aliasName, poolName, label) {
   const pool = draftAliases[aliasName];
   const selected = pool[poolName] || [];
   const selectedSet = new Set([...pool.stable, ...pool.degraded]);
   const selectedHtml = selected.length
-    ? selected.map((modelId) => `<span class="ordered-item"><span class="ordered-text">${esc(modelId)}</span><button type="button" aria-label="移除 ${esc(modelId)}" onclick="removeCandidate('${esc(aliasName)}','${esc(poolName)}','${esc(modelId)}')">×</button></span>`).join('')
+    ? selected.map((modelId, index) => renderCandidateChip(aliasName, poolName, modelId, index, selected.length)).join('')
     : '<span class="muted">未配置模型</span>';
   const options = allModels
     .filter((item) => !selectedSet.has(item.id))
@@ -490,7 +580,7 @@ function renderPool(aliasName, poolName, label, hint) {
     .join('');
   return `
     <div class="pool-block ${poolName === 'degraded' ? 'is-degraded' : ''}">
-      <div class="pool-head"><span>${label}</span><small>${hint}</small></div>
+      <div class="pool-head"><span class="pool-name">${label}</span><span class="pool-head-right"><span class="pool-hint">${poolHint(aliasName, poolName)}</span>${poolName === 'stable' ? renderStrategySwitch(aliasName) : ''}</span></div>
       <div class="ordered-list">${selectedHtml}</div>
       <div class="model-actions">
         <select id="select-${esc(aliasName)}-${esc(poolName)}">
@@ -505,12 +595,16 @@ function renderPool(aliasName, poolName, label, hint) {
 function renderAlias(aliasName) {
   return `
     <div class="alias-row">
-      <div class="alias-name">${esc(aliasName)}<small>模型池</small></div>
-      <div class="model-picker">
-        ${renderPool(aliasName, 'stable', '稳定池', '95% · 池内轮询')}
-        ${renderPool(aliasName, 'degraded', '降级池', '5% · 成功或超时升级')}
-        ${renderAliasSettings(aliasName)}
-        ${aliasName === 'FREE' ? '<div class="alias-actions"><button class="btn-line" type="button" onclick="openFreeCheckModal()">检测</button></div>' : ''}
+      <div class="alias-row-head">
+        <span class="alias-name">${esc(aliasName)}<small>模型池</small></span>
+        <div class="alias-tools">
+          ${renderAliasSettings(aliasName)}
+          ${aliasName === 'FREE' ? '<button class="btn-line" type="button" onclick="openFreeCheckModal()">检测</button>' : ''}
+        </div>
+      </div>
+      <div class="pool-grid">
+        ${renderPool(aliasName, 'stable', '稳定池')}
+        ${renderPool(aliasName, 'degraded', '降级池')}
       </div>
     </div>`;
 }
@@ -586,6 +680,12 @@ function waitI18n() {
   document.getElementById('models-btn').addEventListener('click', openModelsModal);
   document.querySelectorAll('[data-models-close]').forEach((node) => node.addEventListener('click', closeModelsModal));
   document.getElementById('models-modal').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-enable-model]');
+    if (button) {
+      event.stopPropagation();
+      restoreModel(button.dataset.enableModel);
+      return;
+    }
     if (event.target === event.currentTarget) closeModelsModal();
   });
   document.querySelectorAll('[data-free-check-close]').forEach((node) => node.addEventListener('click', closeFreeCheckModal));

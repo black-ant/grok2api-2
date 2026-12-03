@@ -24,8 +24,6 @@ from app.control.proxy.models import ProxyLease
 from app.control.model.cooldown import (
     ModelAdmission,
     admit_model,
-    mark_model_success,
-    mark_rate_limited,
     release_probe,
 )
 from app.control.model.registry import resolve as resolve_model
@@ -74,10 +72,9 @@ from ._format import (
 from ._tool_sieve import ToolSieve
 from app.products._account_selection import reserve_account, selection_max_retries
 from app.products._model_fallback import (
-    cooldown_seconds,
     fallback_limit,
-    jitter_ratio,
-    max_cooldown_seconds,
+    note_model_failure,
+    note_model_success,
 )
 from app.products._routing import RoutingSession
 from app.products._stream_guard import enforce_stream_terminal
@@ -855,14 +852,12 @@ async def completions(
 
                     except UpstreamError as exc:
                         fail_exc = exc
-                        if exc.status == 429 and model_fallback_budget > 0:
-                            mark_rate_limited(
-                                current_model,
-                                cooldown_seconds(cfg),
-                                max_cooldown_sec=max_cooldown_seconds(cfg),
-                                retry_after_sec=getattr(exc, "retry_after_s", None),
-                                jitter_ratio=jitter_ratio(cfg),
-                            )
+                        note_model_failure(
+                            cfg,
+                            current_model,
+                            exc,
+                            fallback_budget=model_fallback_budget,
+                        )
                         if (
                             _should_retry_upstream(exc, retry_codes)
                             or (exc.status == 429 and model_fallback_budget > 0)
@@ -946,7 +941,7 @@ async def completions(
                             _fail_sync(token, selected_mode_id, fail_exc)
                         ).add_done_callback(_log_task_exception)
                     if success:
-                        mark_model_success(current_model)
+                        note_model_success(current_model)
                     elif not (
                         isinstance(fail_exc, UpstreamError)
                         and fail_exc.status == 429
@@ -1056,14 +1051,12 @@ async def completions(
 
             except UpstreamError as exc:
                 fail_exc = exc
-                if exc.status == 429 and model_fallback_budget > 0:
-                    mark_rate_limited(
-                        current_model,
-                        cooldown_seconds(cfg),
-                        max_cooldown_sec=max_cooldown_seconds(cfg),
-                        retry_after_sec=getattr(exc, "retry_after_s", None),
-                        jitter_ratio=jitter_ratio(cfg),
-                    )
+                note_model_failure(
+                    cfg,
+                    current_model,
+                    exc,
+                    fallback_budget=model_fallback_budget,
+                )
                 if (
                     _should_retry_upstream(exc, retry_codes)
                     or (exc.status == 429 and model_fallback_budget > 0)
@@ -1140,7 +1133,7 @@ async def completions(
                     _fail_sync(token, selected_mode_id, fail_exc)
                 ).add_done_callback(_log_task_exception)
             if success:
-                mark_model_success(current_model)
+                note_model_success(current_model)
             elif not (
                 isinstance(fail_exc, UpstreamError)
                 and fail_exc.status == 429

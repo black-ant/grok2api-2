@@ -10,6 +10,12 @@ class _Config:
     def get_float(self, _key, default=0.0):
         return default
 
+    def get_int(self, _key, default=0):
+        return default
+
+    def get_bool(self, _key, default=False):
+        return default
+
 
 class ConsoleProtocolRetryTests(unittest.IsolatedAsyncioTestCase):
     async def test_responses_retry_reuses_stream_prefix(self):

@@ -28,6 +28,10 @@ class ModelMappingPageTests(unittest.TestCase):
         self.assertIn("body:JSON.stringify({ models:{ aliases } })", html)
         self.assertIn("id=\"restore-btn\"", html)
         self.assertIn("const DEFAULT_ALIASES =", html)
+        self.assertIn("setPoolStrategy(", html)
+        self.assertIn("moveCandidate(", html)
+        self.assertIn("strategy-switch", html)
+        self.assertIn("按顺序优先", html)
         self.assertNotIn("id=\"clear-btn\"", html)
         self.assertNotIn("<table", html.lower())
 

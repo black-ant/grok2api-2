@@ -63,11 +63,16 @@ video_format = "grok_url"
 
 
 # ==================== 模型映射 ====================
+[models]
+# 运行时禁用的模型名（管理页可直接禁用/恢复），不参与任何池路由与模型列表展示
+disabled = []
+
 [models.aliases]
-# 客户端只需要配置这两个虚拟模型名。稳定池内轮询，降级池按 5% 低频探测。
+# 客户端只需要配置这两个虚拟模型名。稳定池内按顺序优先（strategy=priority），某模型限流时自动退到下一个；
+# strategy=round_robin 时改为池内均分轮询。降级池默认按 5% 低频探测。
 # 降级池模型调用成功，或停留超过 auto_promote_after_sec 后自动回到稳定池；稳定池模型触发限流后自动进入降级池。
-FREE = { stable = ["grok-4.3-console"], degraded = ["grok-4.20-0309-console"], stable_ratio = 95, degraded_ratio = 5, auto_promote_after_sec = 28800 }
-SUPER = { stable = ["grok-4.20-auto"], degraded = ["grok-4.3-beta"], stable_ratio = 95, degraded_ratio = 5, auto_promote_after_sec = 28800 }
+FREE = { stable = ["grok-4.3-console"], degraded = ["grok-4.20-0309-console"], stable_ratio = 95, degraded_ratio = 5, auto_promote_after_sec = 28800, strategy = "priority" }
+SUPER = { stable = ["grok-4.20-auto"], degraded = ["grok-4.3-beta"], stable_ratio = 95, degraded_ratio = 5, auto_promote_after_sec = 28800, strategy = "priority" }
 
 
 # ==================== 本地缓存 ====================
@@ -172,6 +177,8 @@ model_fallback_cooldown_sec = 120
 model_fallback_max_cooldown_sec = 1800
 # [App 层] 模型冷却随机抖动比例，0.1 = 最多增加 10%
 model_fallback_jitter_ratio = 0.1
+# [App 层] 非 429 失败（403/5xx/超时）连续多少次才升级一级惩罚
+model_penalty_failure_threshold = 2
 # [App 层] 触发换账号重试的 HTTP 状态码，英文逗号分隔
 on_codes = "429,401,503"
 

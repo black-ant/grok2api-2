@@ -157,6 +157,7 @@ class ModelAliasesTests(unittest.TestCase):
                     "grok-4.3-fast",
                 ],
                 "degraded": ["grok-4.20-0309-console"],
+                "strategy": "round_robin",
             }
         }
         with patch.object(aliases, "get_config", return_value=config):
@@ -241,6 +242,7 @@ class ModelAliasesTests(unittest.TestCase):
             "FREE": {
                 "stable": ["grok-4.3-console", "grok-4.3-low"],
                 "degraded": ["grok-4.3-medium"],
+                "strategy": "round_robin",
             }
         }
         with patch.object(aliases, "get_config", return_value=config):
@@ -255,6 +257,47 @@ class ModelAliasesTests(unittest.TestCase):
         self.assertEqual(sum(item.pool == "degraded" for item in batch), 1)
         degraded_index = next(index for index, item in enumerate(batch) if item.pool == "degraded")
         self.assertEqual(batch[degraded_index].model, "grok-4.3-medium")
+
+    def test_stable_pool_prioritizes_the_head_candidate(self):
+        config = {
+            "FREE": {
+                "stable": ["grok-4.3-console", "grok-4.3-low"],
+                "degraded": ["grok-4.3-medium"],
+            }
+        }
+        with patch.object(aliases, "get_config", return_value=config):
+            resolved = [aliases.resolve("FREE") for _ in range(20)]
+
+        stable_models = {
+            item.model for item in resolved if item.pool == "stable"
+        }
+        self.assertEqual(stable_models, {"grok-4.3-console"})
+        self.assertEqual(
+            sum(item.pool == "degraded" for item in resolved), 1
+        )
+
+    def test_priority_falls_through_when_the_head_is_not_usable(self):
+        config = {
+            "FREE": {
+                "stable": ["grok-4.3-console", "grok-4.3-low"],
+                "degraded": [],
+            }
+        }
+        blocked = frozenset({"grok-4.3-console"})
+        with patch.object(aliases, "get_config", return_value=config):
+            first = aliases.resolve("FREE", blocked_model_names=blocked)
+            second = aliases.resolve("FREE", blocked_model_names=blocked)
+
+        self.assertEqual(first.model, "grok-4.3-low")
+        self.assertEqual(second.model, "grok-4.3-low")
+
+    def test_pool_strategy_defaults_to_priority(self):
+        config = {"FREE": {"stable": ["grok-4.3-console"], "degraded": []}}
+        with patch.object(aliases, "get_config", return_value=config):
+            pool = aliases.alias_configs()["FREE"]
+
+        self.assertEqual(pool.strategy, "priority")
+        self.assertEqual(pool.as_dict()["strategy"], "priority")
 
     def test_successful_degraded_probe_is_promoted_to_stable(self):
         config = {
@@ -271,11 +314,15 @@ class ModelAliasesTests(unittest.TestCase):
 
             mark_model_success(probe.model)
             first_after_promotion = aliases.resolve("FREE")
-            second_after_promotion = aliases.resolve("FREE")
+            # Priority mode keeps the promoted model behind the head candidate;
+            # it becomes selectable as soon as the head is unavailable.
+            fallback_when_head_blocked = aliases.resolve(
+                "FREE", blocked_model_names=frozenset({"grok-4.3-console"})
+            )
 
         self.assertEqual(first_after_promotion.pool, "stable")
-        self.assertEqual(second_after_promotion.model, "grok-4.3-medium")
-        self.assertEqual(second_after_promotion.pool, "stable")
+        self.assertEqual(fallback_when_head_blocked.model, "grok-4.3-medium")
+        self.assertEqual(fallback_when_head_blocked.pool, "stable")
 
     def test_degraded_model_is_promoted_after_configured_time(self):
         config = {

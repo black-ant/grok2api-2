@@ -17,6 +17,8 @@ from .spec import ModelSpec
 DEFAULT_STABLE_RATIO = 95
 DEFAULT_DEGRADED_RATIO = 5
 DEFAULT_AUTO_PROMOTE_AFTER_SEC = 8 * 60 * 60
+DEFAULT_POOL_STRATEGY = "priority"
+POOL_STRATEGIES = ("priority", "round_robin")
 
 
 @dataclass(frozen=True)
@@ -26,6 +28,9 @@ class ModelPoolConfig:
     stable_ratio: int = DEFAULT_STABLE_RATIO
     degraded_ratio: int = DEFAULT_DEGRADED_RATIO
     auto_promote_after_sec: int = DEFAULT_AUTO_PROMOTE_AFTER_SEC
+    # ``priority`` walks the pool in list order and only falls through when a
+    # model is cooling down; ``round_robin`` spreads traffic evenly.
+    strategy: str = DEFAULT_POOL_STRATEGY
 
     @property
     def candidates(self) -> tuple[str, ...]:
@@ -38,6 +43,7 @@ class ModelPoolConfig:
             "stable_ratio": self.stable_ratio,
             "degraded_ratio": self.degraded_ratio,
             "auto_promote_after_sec": self.auto_promote_after_sec,
+            "strategy": self.strategy,
         }
 
 
@@ -85,6 +91,7 @@ class _AliasRuntime:
     model_requests: dict[str, int] = field(default_factory=dict)
     model_last_used_at: dict[str, float] = field(default_factory=dict)
     degraded_since: dict[str, float] = field(default_factory=dict)
+    penalty_levels: dict[str, int] = field(default_factory=dict)
     recent_routes: list[dict[str, Any]] = field(default_factory=list)
     pool_event_count: int = 0
     pool_events: list[dict[str, Any]] = field(default_factory=list)
@@ -128,6 +135,11 @@ def _duration_seconds(value: object, default: int) -> int:
         return default
 
 
+def _strategy(value: object) -> str:
+    name = str(value or "").strip().lower()
+    return name if name in POOL_STRATEGIES else DEFAULT_POOL_STRATEGY
+
+
 def _parse_pool(value: object) -> ModelPoolConfig:
     if isinstance(value, dict):
         stable = _unique(_as_model_list(value.get("stable")))
@@ -139,6 +151,7 @@ def _parse_pool(value: object) -> ModelPoolConfig:
         auto_promote_after_sec = _duration_seconds(
             value.get("auto_promote_after_sec"), DEFAULT_AUTO_PROMOTE_AFTER_SEC
         )
+        strategy = _strategy(value.get("strategy"))
     else:
         # Backward compatibility: the old ordered array is treated as a stable
         # pool. Runtime 429 state can still move individual models to degraded.
@@ -147,6 +160,7 @@ def _parse_pool(value: object) -> ModelPoolConfig:
         stable_ratio = DEFAULT_STABLE_RATIO
         degraded_ratio = DEFAULT_DEGRADED_RATIO
         auto_promote_after_sec = DEFAULT_AUTO_PROMOTE_AFTER_SEC
+        strategy = DEFAULT_POOL_STRATEGY
 
     if stable_ratio + degraded_ratio <= 0:
         stable_ratio = DEFAULT_STABLE_RATIO
@@ -158,12 +172,15 @@ def _parse_pool(value: object) -> ModelPoolConfig:
         stable_ratio=stable_ratio,
         degraded_ratio=degraded_ratio,
         auto_promote_after_sec=auto_promote_after_sec,
+        strategy=strategy,
     )
 
 
 def _candidate_is_usable(_alias_name: str, candidate: str) -> bool:
     spec = registry.get(candidate)
-    return spec is not None and spec.enabled and spec.supported_in_api
+    if not registry.is_usable(spec):
+        return False
+    return bool(spec.supported_in_api)
 
 
 def _sanitize_pool(alias_name: str, config: ModelPoolConfig) -> ModelPoolConfig:
@@ -183,6 +200,7 @@ def _sanitize_pool(alias_name: str, config: ModelPoolConfig) -> ModelPoolConfig:
         stable_ratio=config.stable_ratio,
         degraded_ratio=config.degraded_ratio,
         auto_promote_after_sec=config.auto_promote_after_sec,
+        strategy=config.strategy,
     )
 
 
@@ -220,6 +238,10 @@ def alias_configs() -> dict[str, ModelPoolConfig]:
             result[name] = _sanitize_pool(name, _parse_pool(value))
     for name, default in DEFAULT_ALIAS_CONFIG.items():
         current = result.get(name)
+        # An empty or fully unusable pool still reserves the core aliases, so a
+        # cleared configuration cannot silently disable FREE/SUPER routing.
+        # Models disabled through ``models.disabled`` are filtered again at
+        # selection time, so the fallback never resurrects them.
         if current is None or not current.candidates:
             result[name] = default
     return result
@@ -271,6 +293,7 @@ def _runtime_for(alias_name: str, config: ModelPoolConfig) -> _AliasRuntime:
         config.stable_ratio,
         config.degraded_ratio,
         config.auto_promote_after_sec,
+        config.strategy,
     )
     runtime = _RUNTIMES.get(alias_name)
     if runtime is None or runtime.signature != signature:
@@ -320,7 +343,7 @@ def _candidate_is_available(
     if candidate in blocked and not allow_blocked:
         return False
     spec = registry.get(candidate)
-    if spec is None or not spec.enabled:
+    if not registry.is_usable(spec):
         return False
     if (
         not ignore_pool_availability
@@ -410,6 +433,7 @@ def _record_pool_event(
     from_pool: str,
     to_pool: str,
     reason: str | None = None,
+    level: int | None = None,
 ) -> None:
     runtime.pool_event_count += 1
     event = {
@@ -422,6 +446,8 @@ def _record_pool_event(
     }
     if reason:
         event["reason"] = reason
+    if level is not None:
+        event["level"] = level
     runtime.pool_events.append(event)
     if len(runtime.pool_events) > _MAX_POOL_EVENTS:
         del runtime.pool_events[:-_MAX_POOL_EVENTS]
@@ -463,6 +489,8 @@ def _promote_expired_models(
     threshold = config.auto_promote_after_sec
     if threshold <= 0:
         return
+    from .cooldown import reset_model_penalty
+
     now = monotonic()
     _, degraded = _effective_pools(config, runtime)
     for model_name in degraded:
@@ -473,6 +501,8 @@ def _promote_expired_models(
         if now - degraded_since < threshold:
             continue
         _promote_runtime_model(runtime, config, model_name, reason="time")
+        runtime.penalty_levels.pop(model_name, None)
+        reset_model_penalty(model_name)
 
 
 def _select_virtual_candidate(
@@ -507,19 +537,22 @@ def _select_virtual_candidate(
             pools,
             key=lambda item: 0 if item[0] == preferred_pool else 1,
         )
+        # ``priority`` always starts from the head of the pool and falls through
+        # in list order; the round-robin cursors stay untouched.
+        use_priority = config.strategy != "round_robin"
 
         selected: tuple[str, str] | None = None
         for pool_name, candidates, cursor, cursor_name in ordered_pools:
             picked = _pick_from_pool(
                 candidates,
-                cursor=cursor,
+                cursor=0 if use_priority else cursor,
                 runtime=runtime,
                 cursor_name=cursor_name,
                 available_pools=available_pools,
                 is_available=is_available,
                 blocked=blocked,
                 allow_blocked=False,
-                advance=advance,
+                advance=False if use_priority else advance,
             )
             if picked is not None:
                 selected = picked[0], pool_name
@@ -531,7 +564,7 @@ def _select_virtual_candidate(
             for pool_name, candidates, cursor, cursor_name in ordered_pools:
                 picked = _pick_from_pool(
                     candidates,
-                    cursor=cursor,
+                    cursor=0 if use_priority else cursor,
                     runtime=runtime,
                     cursor_name=cursor_name,
                     available_pools=available_pools,
@@ -539,7 +572,7 @@ def _select_virtual_candidate(
                     blocked=blocked,
                     allow_blocked=False,
                     ignore_pool_availability=True,
-                    advance=advance,
+                    advance=False if use_priority else advance,
                 )
                 if picked is not None:
                     selected = picked[0], pool_name
@@ -645,7 +678,7 @@ def resolve(
         )
 
     spec = registry.get(model_name)
-    if spec is None or not spec.enabled:
+    if not registry.is_usable(spec):
         return None
     return ModelResolution(model_name, model_name, spec, False, ())
 
@@ -676,15 +709,34 @@ def promote_model(model_name: str) -> None:
     name = str(model_name or "").strip()
     if not name:
         return
+    from .cooldown import model_penalty_level
+
+    if model_penalty_level(name) > 0:
+        # Still serving its penalty: the pool placement stays where it is.
+        return
     configs = alias_configs()
     with _ROUTING_LOCK:
         for alias_name, config in configs.items():
             runtime = _runtime_for(alias_name, config)
+            if name in runtime.demoted:
+                runtime.demoted.discard(name)
+                runtime.penalty_levels.pop(name, None)
+                runtime.degraded_since.pop(name, None)
+                _record_pool_event(
+                    runtime,
+                    model_name=name,
+                    action="promote",
+                    from_pool="degraded",
+                    to_pool="stable",
+                    reason="success",
+                    level=0,
+                )
+                continue
             _promote_runtime_model(runtime, config, name, reason="success")
 
 
-def demote_model(model_name: str) -> None:
-    """Move a rate-limited stable model into the degraded probe pool."""
+def demote_model(model_name: str, *, level: int = 1) -> None:
+    """Move a penalised stable model into the degraded probe pool."""
 
     name = str(model_name or "").strip()
     if not name:
@@ -695,23 +747,31 @@ def demote_model(model_name: str) -> None:
             if name not in config.stable and name not in config.degraded:
                 continue
             runtime = _runtime_for(alias_name, config)
+            runtime.penalty_levels[name] = int(level)
             was_promoted = name in runtime.promoted
             was_demoted = name in runtime.demoted
             if was_promoted:
                 runtime.promoted.discard(name)
-            if name in config.stable and not was_demoted:
+            newly_demoted = name in config.stable and not was_demoted
+            if newly_demoted:
                 runtime.demoted.add(name)
-            changed = was_promoted or (name in config.stable and not was_demoted)
-            if changed:
-                runtime.degraded_since.setdefault(name, monotonic())
+            if was_promoted or newly_demoted:
+                # Every fresh demotion restarts the auto-promotion window so
+                # that repeated failures extend the punishment.
+                runtime.degraded_since[name] = monotonic()
                 _record_pool_event(
                     runtime,
                     model_name=name,
                     action="demote",
-                    from_pool="stable",
+                    from_pool="stable" if name in config.stable else "degraded",
                     to_pool="degraded",
-                    reason="rate_limit",
+                    reason="penalty",
+                    level=int(level),
                 )
+            elif was_demoted:
+                # Already serving a penalty: extend the window without flooding
+                # the event ring with degraded → degraded entries.
+                runtime.degraded_since[name] = monotonic()
 
 
 def reset_runtime_state() -> None:
@@ -724,6 +784,8 @@ def routing_snapshot() -> dict[str, Any]:
 
     configs = alias_configs()
     aliases: list[dict[str, Any]] = []
+    from .cooldown import model_penalty_level
+
     with _ROUTING_LOCK:
         for alias_name, config in configs.items():
             runtime = _runtime_for(alias_name, config)
@@ -750,6 +812,10 @@ def routing_snapshot() -> dict[str, Any]:
             models = []
             for model in model_ids:
                 requests = runtime.model_requests.get(model, 0)
+                # The ledger in cooldown is the source of truth: it decays on
+                # success while ``penalty_levels`` only records the level the
+                # model had when it was demoted.
+                penalty_level = model_penalty_level(model)
                 auto_promote_remaining_sec = None
                 if model_pool[model] == "degraded" and config.auto_promote_after_sec > 0:
                     degraded_since = runtime.degraded_since.get(model)
@@ -766,6 +832,7 @@ def routing_snapshot() -> dict[str, Any]:
                     {
                         "id": model,
                         "pool": model_pool[model],
+                        "penalty_level": penalty_level,
                         "requests": requests,
                         "share": round(requests * 100 / total, 1) if total else 0,
                         "last_used_at": runtime.model_last_used_at.get(model),
@@ -775,6 +842,7 @@ def routing_snapshot() -> dict[str, Any]:
             aliases.append(
                 {
                     "name": alias_name,
+                    "strategy": config.strategy,
                     "target": {
                         "stable": stable_target,
                         "degraded": degraded_target,
@@ -811,9 +879,11 @@ def routing_snapshot() -> dict[str, Any]:
 
 __all__ = [
     "DEFAULT_ALIAS_CONFIG",
-    "DEFAULT_DEGRADED_RATIO",
     "DEFAULT_AUTO_PROMOTE_AFTER_SEC",
+    "DEFAULT_DEGRADED_RATIO",
+    "DEFAULT_POOL_STRATEGY",
     "DEFAULT_STABLE_RATIO",
+    "POOL_STRATEGIES",
     "ModelPoolConfig",
     "ModelResolution",
     "alias_supported_in_api",

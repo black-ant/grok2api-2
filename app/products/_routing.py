@@ -193,6 +193,9 @@ class RoutingSession:
         self.routing["route_decisions"] = list(self._decisions)
         self.routing["route_attempts"] = [attempt.as_dict() for attempt in self._attempts]
         self.routing["fallback_count"] = len(self.routing.get("model_fallbacks") or [])
+        from app.control.model.cooldown import model_penalty_level
+
+        self.routing["model_penalty_level"] = model_penalty_level(self.current_model)
         if self.decision.is_virtual:
             self.routing["virtual_model"] = self.decision.requested_model
             self.routing["resolved_model"] = self.current_model

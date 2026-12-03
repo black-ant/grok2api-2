@@ -139,6 +139,31 @@ for _m in MODELS:
 # ---------------------------------------------------------------------------
 
 
+def disabled_models() -> frozenset[str]:
+    """Return operator-disabled model names from configuration.
+
+    ``models.disabled`` is hot-reloaded by the admin model controls, so the
+    check is evaluated per call instead of being baked into ``MODELS``.
+    """
+    from app.platform.config.snapshot import get_config
+
+    raw = get_config("models.disabled", [])
+    if isinstance(raw, str):
+        raw = [part.strip() for part in raw.split(",")]
+    if not isinstance(raw, (list, tuple, set)):
+        return frozenset()
+    return frozenset(str(item).strip() for item in raw if str(item).strip())
+
+
+def is_disabled(model_name: str) -> bool:
+    return str(model_name or "").strip() in disabled_models()
+
+
+def is_usable(spec: ModelSpec | None) -> bool:
+    """Return whether *spec* may take part in routing right now."""
+    return spec is not None and spec.enabled and not is_disabled(spec.model_name)
+
+
 def get(model_name: str) -> ModelSpec | None:
     """Return the spec for *model_name*, or ``None`` if not registered."""
     return _BY_NAME.get(model_name)
@@ -154,12 +179,27 @@ def resolve(model_name: str) -> ModelSpec:
 
 def list_enabled() -> list[ModelSpec]:
     """Return all enabled models in registration order."""
-    return [m for m in MODELS if m.enabled]
+    disabled = disabled_models()
+    return [m for m in MODELS if m.enabled and m.model_name not in disabled]
 
 
 def list_by_capability(cap: Capability) -> list[ModelSpec]:
     """Return enabled models that include *cap* in their capability mask."""
-    return [m for m in MODELS if m.enabled and bool(m.capability & cap)]
+    disabled = disabled_models()
+    return [
+        m
+        for m in MODELS
+        if m.enabled and m.model_name not in disabled and bool(m.capability & cap)
+    ]
 
 
-__all__ = ["MODELS", "get", "resolve", "list_enabled", "list_by_capability"]
+__all__ = [
+    "MODELS",
+    "disabled_models",
+    "get",
+    "is_disabled",
+    "is_usable",
+    "list_by_capability",
+    "list_enabled",
+    "resolve",
+]
