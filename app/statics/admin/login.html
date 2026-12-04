@@ -22,7 +22,7 @@
       <div class="login-subtitle" data-i18n="login.adminSubtitle">请输入后台密码以继续</div>
       <div class="login-form">
         <input type="password" id="key" placeholder="后台密码" data-i18n-placeholder="login.adminPlaceholder" class="input" style="height:32px;font-size:12px">
-        <button onclick="login()" class="btn btn-primary w-full" style="font-size:12px" data-i18n="login.continue">继续</button>
+        <button id="login-btn" onclick="login()" class="btn btn-primary w-full" style="font-size:12px" data-i18n="login.continue">继续</button>
       </div>
     </div>
   </div>
@@ -32,15 +32,24 @@
   <script src="/static/js/footer.js?v={{APP_VERSION}}"></script>
   <script>
     const el = document.getElementById('key');
+    const btn = document.getElementById('login-btn');
+    let submitting = false;
     el.addEventListener('keypress', e => { if (e.key === 'Enter') login(); });
 
     async function login() {
+      if (submitting) return;
       const key = el.value.trim();
-      if (!key) return;
+      if (!key) { el.focus(); return; }
+      submitting = true;
+      btn.disabled = true;
+      btn.setAttribute('aria-busy', 'true');
       try {
-        if (await verifyKey(ADMIN_API+'/verify', key)) { await adminKey.set(key); location.href='/admin/account'; }
-        else showToast(t('common.invalidKey'), 'error');
+        if (await verifyKey(ADMIN_API+'/verify', key)) { await adminKey.set(key); location.href='/admin/account'; return; }
+        showToast(t('common.invalidKey'), 'error');
       } catch { showToast(t('common.connectionFailed'), 'error'); }
+      submitting = false;
+      btn.disabled = false;
+      btn.removeAttribute('aria-busy');
     }
 
     (async () => {

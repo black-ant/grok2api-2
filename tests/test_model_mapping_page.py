@@ -42,7 +42,9 @@ class ModelMappingPageTests(unittest.TestCase):
 
         self.assertIn('data-active="/admin/model-routing"', html)
         self.assertIn("apiFetch('/model-routing')", html)
-        self.assertIn("window.setInterval(loadRouting,2000)", html)
+        self.assertIn("window.setInterval(loadRouting,5000)", html)
+        self.assertIn("document.hidden", html)
+        self.assertIn("addEventListener('visibilitychange'", html)
         self.assertIn("最近实际路由", html)
         self.assertIn("升降级记录", html)
         self.assertIn("最近 50 条", html)

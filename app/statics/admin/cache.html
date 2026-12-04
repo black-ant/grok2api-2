@@ -445,6 +445,7 @@
 <script src="/static/js/auth.js?v={{APP_VERSION}}"></script>
 <script src="/static/js/admin-header.js?v={{APP_VERSION}}"></script>
 <script src="/static/js/toast.js?v={{APP_VERSION}}"></script>
+<script src="/static/js/confirm.js?v={{APP_VERSION}}"></script>
 <script src="/static/js/footer.js?v={{APP_VERSION}}"></script>
 <script>
 const PAGE_SIZE_KEY = 'admin.cache.page_size';
@@ -794,7 +795,7 @@ function switchView(view) {
 }
 
 async function clearLocal() {
-  if (!confirm(tr('cache.clearLocalConfirm', { type: getTypeNoun() }, `确定要清空所有本地${getTypeNoun()}缓存吗？`))) return;
+  if (!(await confirmAction({ message: tr('cache.clearLocalConfirm', { type: getTypeNoun() }, `确定要清空所有本地${getTypeNoun()}缓存吗？`), danger: true }))) return;
   try {
     const d = await _api('POST', '/cache/clear', { type: _type });
     const removed = d.result?.removed ?? 0;
@@ -948,7 +949,7 @@ function toggleExpand(masked) {
 }
 
 async function clearTokenAssets(token, masked) {
-  if (!confirm(tr('cache.clearTokenConfirm', { token: masked }, `确定要清理 ${masked} 的全部在线资产吗？`))) return;
+  if (!(await confirmAction({ message: tr('cache.clearTokenConfirm', { token: masked }, `确定要清理 ${masked} 的全部在线资产吗？`), danger: true }))) return;
   try {
     const d = await _api('POST', '/assets/clear-token', { token });
     showToast(tr('cache.clearTokenDone', { count: d.deleted ?? 0 }, `已删除 ${d.deleted ?? 0} 个文件`));
@@ -1043,7 +1044,7 @@ function updateLocalBatchButtons(view = getLocalView()) {
 async function deleteSelectedLocal() {
   const names = getLocalView().selectedNames;
   if (!names.length) return;
-  if (!confirm(tr('cache.deleteSelectedConfirm', { n: names.length }, `确定要删除选中的 ${names.length} 个文件吗？`))) return;
+  if (!(await confirmAction({ message: tr('cache.deleteSelectedConfirm', { n: names.length }, `确定要删除选中的 ${names.length} 个文件吗？`), danger: true }))) return;
   try {
     const d = await _api('POST', '/cache/items/delete', { type: _type, names });
     const deleted = d.result?.deleted ?? names.length;
@@ -1134,11 +1135,10 @@ async function clearAllAssets() {
 async function runAssetClear(tokens) {
   const allTokens = getAssetView().clearableTokens;
   const isAll = tokens.length === allTokens.length;
-  if (isAll) {
-    if (!confirm(tr('cache.clearAllConfirm', { n: tokens.length }, `确定要清理全部 ${tokens.length} 个账户的在线资产吗？此操作不可撤销。`))) return;
-  } else {
-    if (!confirm(tr('cache.clearSelectedConfirm', { n: tokens.length }, `确定要清理选中的 ${tokens.length} 个账户在线资产吗？`))) return;
-  }
+  const clearMessage = isAll
+    ? tr('cache.clearAllConfirm', { n: tokens.length }, `确定要清理全部 ${tokens.length} 个账户的在线资产吗？此操作不可撤销。`)
+    : tr('cache.clearSelectedConfirm', { n: tokens.length }, `确定要清理选中的 ${tokens.length} 个账户在线资产吗？`);
+  if (!(await confirmAction({ message: clearMessage, danger: true }))) return;
 
   const btnClearAll = document.getElementById('btn-clear-all-assets');
   const btnClearSelected = document.getElementById('btn-clear-selected-assets');

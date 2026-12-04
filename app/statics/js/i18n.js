@@ -80,7 +80,27 @@
     });
   }
 
-  function setLang(l){ l=normalize(l); if(!l)return; try{localStorage.setItem(KEY,l)}catch(e){} location.reload(); }
+  function confirmDiscardChanges(){
+    try{
+      if(typeof window.grok2apiHasUnsavedChanges!=='function') return true;
+      if(!window.grok2apiHasUnsavedChanges()) return true;
+      var key='common.unsavedLeaveConfirm';
+      var msg=t(key);
+      if(msg===key||msg==null){
+        msg=lang==='zh'
+          ? '存在未保存的更改，切换语言会重新加载页面并丢失这些更改。是否继续？'
+          : 'You have unsaved changes. Switching languages reloads the page and discards them. Continue?';
+      }
+      return window.confirm(msg);
+    }catch(e){return true;}
+  }
+  function setLang(l){
+    l=normalize(l); if(!l)return;
+    if(!confirmDiscardChanges())return;
+    window.grok2apiAllowUnload=true;
+    try{localStorage.setItem(KEY,l)}catch(e){}
+    location.reload();
+  }
   function toggleLang(){
     var idx=LANG_CODES.indexOf(lang);
     setLang(LANG_CODES[(idx+1)%LANG_CODES.length]);

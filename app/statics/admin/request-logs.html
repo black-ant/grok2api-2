@@ -17,6 +17,7 @@
     .logs-table th { background:#fff; text-transform:none; letter-spacing:0 }
     .logs-table td { white-space:nowrap }
     .logs-table tr { cursor:pointer }
+    .logs-table tbody tr:focus-visible { outline:2px solid #111; outline-offset:-2px }
     .log-path { min-width:320px; max-width:520px; overflow:hidden; text-overflow:ellipsis; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace }
     .log-model { min-width:180px; max-width:260px; overflow:hidden; text-overflow:ellipsis; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-weight:650 }
     .log-method { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-weight:700 }
@@ -151,6 +152,7 @@
 <script src="/static/js/auth.js?v={{APP_VERSION}}"></script>
 <script src="/static/js/admin-header.js?v={{APP_VERSION}}"></script>
 <script src="/static/js/toast.js?v={{APP_VERSION}}"></script>
+<script src="/static/js/confirm.js?v={{APP_VERSION}}"></script>
 <script src="/static/js/footer.js?v={{APP_VERSION}}"></script>
 <script>
 let adminAuthKey = '';
@@ -162,6 +164,8 @@ let totalLogs = 0;
 let maxLogs = 500;
 let activeLogDetail = null;
 let statusFilter = 'all';
+let logsRequestSeq = 0;
+let detailReturnFocus = null;
 
 function esc(value) {
   return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -222,7 +226,7 @@ async function controlModel(action, model) {
     disable: `禁用模型 ${model}？禁用后不会再被任何映射选中，可在模型映射页恢复。`,
     remove_mapping: `把 ${model} 从所有模型映射中移除？`,
   };
-  if (!window.confirm(labels[action] || `对 ${model} 执行该操作？`)) return;
+  if (!(await confirmAction({ message: labels[action] || `对 ${model} 执行该操作？`, danger: true }))) return;
   try {
     const res = await fetch(`${ADMIN_API}/model-control`, {
       method: 'POST',
@@ -434,7 +438,7 @@ function renderRows() {
     return;
   }
   rows.innerHTML = requestLogs.map((item, index) => `
-    <tr data-index="${index}">
+    <tr data-index="${index}" tabindex="0" aria-label="查看请求详情">
       <td>${esc(fmtTime(item.started_at))}</td>
       <td><span class="log-method">${esc(item.method)}</span></td>
       <td class="log-path" title="${esc(item.path || '')}${item.query ? '?' + esc(item.query) : ''}">${esc(item.path || '')}${item.query ? '?' + esc(item.query) : ''}</td>
@@ -449,14 +453,21 @@ function renderRows() {
       <td>${renderModelActions(item)}</td>
     </tr>`).join('');
   rows.querySelectorAll('tr[data-index]').forEach((row) => {
+    const open = () => openDetail(requestLogs[Number(row.dataset.index)]);
     row.addEventListener('click', (event) => {
       if (event.target.closest('[data-model-action]')) return;
-      openDetail(requestLogs[Number(row.dataset.index)]);
+      open();
+    });
+    row.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      if (event.target.closest('[data-model-action]')) return;
+      event.preventDefault();
+      open();
     });
   });
 }
 
-async function loadLogs(push) {
+async function fetchLogsPage() {
   const offset = (currentPage - 1) * pageSize;
   const query = new URLSearchParams({
     limit: String(pageSize),
@@ -468,20 +479,38 @@ async function loadLogs(push) {
     cache: 'no-store',
   });
   if (!res.ok) throw new Error(await res.text() || res.statusText);
-  const payload = await res.json();
-  retainedDates = payload.retained_dates || [];
-  requestLogs = payload.items || [];
-  totalLogs = Number(payload.total || requestLogs.length || 0);
-  maxLogs = Number(payload.max_entries || maxLogs);
-  statusFilter = payload.status || statusFilter;
-  document.getElementById('status-filter').value = statusFilter;
-  const pageCount = Math.max(1, Math.ceil(totalLogs / pageSize));
-  if (currentPage > pageCount) {
-    currentPage = pageCount;
-    return loadLogs(push);
+  return res.json();
+}
+
+async function loadLogs(push) {
+  const seq = ++logsRequestSeq;
+  const refreshBtn = document.getElementById('refresh-btn');
+  const rows = document.getElementById('log-rows');
+  if (refreshBtn) refreshBtn.disabled = true;
+  if (rows) rows.setAttribute('aria-busy', 'true');
+  try {
+    let payload = await fetchLogsPage();
+    if (seq !== logsRequestSeq) return;
+    const pageCount = Math.max(1, Math.ceil(Number(payload.total || 0) / pageSize));
+    if (currentPage > pageCount && currentPage > 1) {
+      currentPage = pageCount;
+      payload = await fetchLogsPage();
+      if (seq !== logsRequestSeq) return;
+    }
+    retainedDates = payload.retained_dates || [];
+    requestLogs = payload.items || [];
+    totalLogs = Number(payload.total || requestLogs.length || 0);
+    maxLogs = Number(payload.max_entries || maxLogs);
+    statusFilter = payload.status || statusFilter;
+    document.getElementById('status-filter').value = statusFilter;
+    renderRows();
+    syncUrlState(push);
+  } finally {
+    if (seq === logsRequestSeq) {
+      if (refreshBtn) refreshBtn.disabled = false;
+      if (rows) rows.removeAttribute('aria-busy');
+    }
   }
-  renderRows();
-  syncUrlState(push);
 }
 
 async function fetchLogDetail(id) {
@@ -503,8 +532,10 @@ async function openDetail(item) {
   document.getElementById('detail-routing').innerHTML = '';
   document.getElementById('detail-request').textContent = '';
   document.getElementById('detail-response').textContent = '';
+  detailReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   overlay.classList.add('open');
   overlay.setAttribute('aria-hidden', 'false');
+  document.getElementById('detail-close')?.focus();
   let detail = item;
   try {
     if (requestId) detail = await fetchLogDetail(requestId);
@@ -555,6 +586,9 @@ function closeDetail() {
   overlay.classList.remove('open');
   overlay.setAttribute('aria-hidden', 'true');
   activeLogDetail = null;
+  const target = detailReturnFocus;
+  detailReturnFocus = null;
+  if (target && document.contains(target)) target.focus();
 }
 
 function waitI18n() {

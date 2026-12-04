@@ -1284,12 +1284,19 @@
 // ── State ──────────────────────────────────────────────────────────────────
 const PAGE_SIZE_KEY = 'admin.account.page_size';
 const PAGE_SIZE_OPTIONS = [50, 100, 200, 500, 1000, 2000];
+const VIEW_STATE_KEY = 'admin.account.view_state';
+const SORT_KEYS = ['token', 'email', 'created_at', 'pool', 'status', 'quota', 'success', 'fail', 'rate', 'last_used_at'];
+const _savedView = loadSavedViewState();
 
-let allTokens = [], curStatus = 'all', curNsfw = 'all', curPool = 'all', curEmailQuery = '', curSortKey = '', curSortDir = 'asc', curPage = 1, pageSize = loadSavedPageSize();
+let _dataLoaded = false;
+let _loading = true;
+let _loadError = '';
+let allTokens = [], curStatus = _savedView.status, curNsfw = _savedView.nsfw, curPool = _savedView.pool, curEmailQuery = _savedView.emailQuery, curSortKey = _savedView.sortKey, curSortDir = _savedView.sortDir, curPage = _savedView.page, pageSize = loadSavedPageSize();
 const sel = new Set();
 const refreshingTokens = new Set();
 let _cb = null;
 let _editingToken = '';
+let _editingPool = 'basic';
 let _filterMenuBound = false;
 let _tokenViewVersion = 0;
 let _tokenViewCacheKey = '';
@@ -1374,6 +1381,8 @@ let selectionStrategy = 'quota';
 
 // ── Load ───────────────────────────────────────────────────────────────────
 async function load() {
+  _loading = true;
+  _loadError = '';
   try {
     const [data, status] = await Promise.all([
       _api('GET', '/tokens'),
@@ -1386,10 +1395,18 @@ async function load() {
       ? data.tokens
       : Object.entries(data.tokens || {}).flatMap(([pool, items]) =>
           Array.isArray(items) ? items.map(t => ({ ...t, pool: t.pool || pool })) : []);
+    _dataLoaded = true;
+    normalizeSavedFilters();
     applyStrategyUI();
     invalidateTokenView();
     render();
-  } catch (e) { showToast(`${tr('account.loadFailed', null, '加载失败')}: ${e.message}`, 'error'); }
+  } catch (e) {
+    _loadError = e.message;
+    showToast(`${tr('account.loadFailed', null, '加载失败')}: ${e.message}`, 'error');
+    if (!_dataLoaded) renderTable();
+  } finally {
+    _loading = false;
+  }
 }
 
 function applyStrategyUI() {
@@ -1541,6 +1558,10 @@ function renderFilters(view = getTokenView()) {
   renderNsfwFilters(view);
   renderPoolFilters(view);
   syncFilterTrigger();
+  const statusSel = document.getElementById('status-filter');
+  if (statusSel) statusSel.value = curStatus;
+  const emailSearch = document.getElementById('email-search');
+  if (emailSearch && document.activeElement !== emailSearch) emailSearch.value = curEmailQuery;
 }
 
 function initFilterMenu() {
@@ -1649,10 +1670,24 @@ function preserveScroll(fn) {
 
 function renderTable(view = getTokenView()) {
   updateSortHeaders();
+  const tableCard = document.querySelector('.table-card');
+  if (tableCard) tableCard.setAttribute('aria-busy', _loading && !_dataLoaded ? 'true' : 'false');
+  if (!_dataLoaded) {
+    const message = _loadError
+      ? tr('account.loadError', null, '加载失败，请刷新页面重试。')
+      : tr('account.loading', null, '正在加载账户…');
+    document.getElementById('tbody').innerHTML = `<tr><td colspan="12" class="empty-state">${xe(message)}</td></tr>`;
+    $('pagi-page', '—');
+    document.getElementById('btn-prev').disabled = true;
+    document.getElementById('btn-next').disabled = true;
+    $('section-table-count', 0);
+    updateBatchBtns();
+    return;
+  }
   const items = view.filteredItems;
   const total = items.length;
   const pages = Math.max(1, Math.ceil(total / pageSize));
-  if (curPage > pages) curPage = pages;
+  if (_dataLoaded && curPage > pages) curPage = pages;
   const slice = items.slice((curPage - 1) * pageSize, curPage * pageSize);
 
   document.getElementById('tbody').innerHTML = slice.length
@@ -1664,6 +1699,7 @@ function renderTable(view = getTokenView()) {
   const prev = document.getElementById('btn-prev'), next = document.getElementById('btn-next');
   prev.disabled = curPage <= 1; next.disabled = curPage >= pages;
   updateBatchBtns();
+  saveViewState();
 }
 
 function rowHtml(t) {
@@ -1891,6 +1927,44 @@ function loadSavedPageSize() {
   const raw = Number(localStorage.getItem(PAGE_SIZE_KEY) || 0);
   return PAGE_SIZE_OPTIONS.includes(raw) ? raw : 50;
 }
+function loadSavedViewState() {
+  const fallback = { status: 'all', nsfw: 'all', pool: 'all', emailQuery: '', sortKey: '', sortDir: 'asc', page: 1 };
+  try {
+    const raw = JSON.parse(localStorage.getItem(VIEW_STATE_KEY) || 'null');
+    if (!raw || typeof raw !== 'object') return fallback;
+    const page = Number(raw.page);
+    return {
+      status: ['all', 'active', 'cooling', 'invalid', 'disabled'].includes(raw.status) ? raw.status : 'all',
+      nsfw: ['all', 'enabled', 'disabled'].includes(raw.nsfw) ? raw.nsfw : 'all',
+      pool: typeof raw.pool === 'string' && raw.pool ? raw.pool : 'all',
+      emailQuery: typeof raw.emailQuery === 'string' ? raw.emailQuery : '',
+      sortKey: SORT_KEYS.includes(raw.sortKey) ? raw.sortKey : '',
+      sortDir: raw.sortDir === 'desc' ? 'desc' : 'asc',
+      page: Number.isFinite(page) && page >= 1 ? Math.floor(page) : 1,
+    };
+  } catch {
+    return fallback;
+  }
+}
+function saveViewState() {
+  if (!_dataLoaded) return;
+  try {
+    localStorage.setItem(VIEW_STATE_KEY, JSON.stringify({
+      status: curStatus,
+      nsfw: curNsfw,
+      pool: curPool,
+      emailQuery: curEmailQuery,
+      sortKey: curSortKey,
+      sortDir: curSortDir,
+      page: curPage,
+    }));
+  } catch {}
+}
+function normalizeSavedFilters() {
+  if (curPool === 'all') return;
+  const pools = new Set(allTokens.map(t => t.pool || 'basic'));
+  if (!pools.has(curPool)) curPool = 'all';
+}
 function fmtRate(success, fail) {
   const total = success + fail;
   if (!total) return tr('account.na', null, '—');
@@ -1966,6 +2040,7 @@ function fillPoolOptions(id) {
 function openAdd() {
   document.getElementById('import-tokens').value = '';
   fillImportPoolOptions('import-pool');
+  _setModalBusy('modal-import', false);
   openModal('modal-import');
 }
 
@@ -1973,6 +2048,7 @@ function openImport() {
   document.getElementById('import-file').value = '';
   updateImportFileState();
   fillImportPoolOptions('import-file-pool');
+  _setModalBusy('modal-import-file', false);
   openModal('modal-import-file');
 }
 
@@ -1980,9 +2056,11 @@ function openEdit(token) {
   const item = allTokens.find(t => t.token === token);
   if (!item) return showToast(tr('account.notFound', null, '账户不存在'), 'error');
   _editingToken = item.token;
+  _editingPool = item.pool || 'basic';
   document.getElementById('edit-token').value = item.token;
   fillPoolOptions('edit-pool');
   document.getElementById('edit-pool').value = item.pool || 'basic';
+  _setModalBusy('modal-edit', false);
   openModal('modal-edit');
 }
 
@@ -2018,6 +2096,7 @@ async function doImport() {
     let total = 0;
     Object.values(parsed).forEach(arr => { if (Array.isArray(arr)) total += tokenImportCount(arr); });
     if (!total) return showToast(tr('account.jsonEmpty', null, 'JSON 文件中没有可导入的 Token'), 'error');
+    _setModalBusy('modal-import-file', true);
     try {
       showToast(tr('account.importing', { n: total }, `正在导入 ${total} 个账户…`), 'info');
       await _api('POST', `/tokens?auto_nsfw=${autoNsfw}`, parsed);
@@ -2025,6 +2104,7 @@ async function doImport() {
       showToast(tr('account.importJsonDone', { n: total }, `导入完成，共 ${total} 个`), 'success');
       load();
     } catch (e) { showToast(`${tr('account.importFailed', null, '导入失败')}: ${e.message}`, 'error'); }
+    finally { _setModalBusy('modal-import-file', false); }
   } else {
     // TXT 格式: 每行一个 token
     const pool = document.getElementById('import-file-pool').value;
@@ -2047,6 +2127,7 @@ async function doEdit() {
   const pool = document.getElementById('edit-pool').value;
   if (!_editingToken) return;
   if (!token) return showToast(tr('account.enterToken', null, '请输入 Token'), 'error');
+  _setModalBusy('modal-edit', true);
   try {
     showToast(tr('account.saving', null, '正在保存修改…'), 'info');
     await _api('PUT', '/tokens/edit', { old_token: _editingToken, token, pool });
@@ -2055,6 +2136,7 @@ async function doEdit() {
     showToast(tr('account.editDone', null, '编辑完成'), 'success');
     load();
   } catch (e) { showToast(`${tr('account.editFailed', null, '编辑失败')}: ${e.message}`, 'error'); }
+  finally { _setModalBusy('modal-edit', false); }
 }
 
 function updateImportFileState() {
@@ -2072,6 +2154,14 @@ function updateImportFileState() {
     : tr('account.importHintTxt', null, '每行一个 Token，将添加到所选类型');
 }
 
+function _setModalBusy(modalId, busy) {
+  const btn = document.querySelector(`#${modalId} .dialog-btn-primary`);
+  if (!btn) return;
+  btn.disabled = busy;
+  if (busy) btn.setAttribute('aria-busy', 'true');
+  else btn.removeAttribute('aria-busy');
+}
+
 async function saveTokens(pool, newToks, autoNsfw, modalId, pendingMessage, successPrefix, errorPrefix) {
   const byToken = new Map();
   newToks.forEach(item => {
@@ -2079,6 +2169,7 @@ async function saveTokens(pool, newToks, autoNsfw, modalId, pendingMessage, succ
     if (token && !byToken.has(token)) byToken.set(token, item);
   });
   const unique = [...byToken.values()];
+  _setModalBusy(modalId, true);
   try {
     showToast(pendingMessage, 'info');
     const d = await _api('POST', `/tokens/add?auto_nsfw=${autoNsfw}`, { pool, tokens: unique });
@@ -2089,6 +2180,7 @@ async function saveTokens(pool, newToks, autoNsfw, modalId, pendingMessage, succ
     showToast(msg, 'success');
     load();
   } catch (e) { showToast(`${errorPrefix}: ${e.message}`, 'error'); }
+  finally { _setModalBusy(modalId, false); }
 }
 
 // ── Export ─────────────────────────────────────────────────────────────────
@@ -2362,7 +2454,10 @@ async function setDisabled(token, disabled) {
           : tr('account.restoreDone', null, '账号已恢复'),
         'success',
       );
-      await load();
+      const item = allTokens.find(t => t.token === token);
+      if (item) item.status = disabled ? 'disabled' : 'active';
+      invalidateTokenView();
+      render();
     } catch (e) {
       showToast(`${tr('account.operationFailed', null, '操作失败')}: ${e.message}`, 'error');
     }
@@ -2499,8 +2594,39 @@ function batchNSFWAll() {
 }
 
 // ── Modal ──────────────────────────────────────────────────────────────────
-function openModal(id)  { document.getElementById(id).classList.add('open'); }
-function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+function openModal(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el._returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  el.classList.add('open');
+  const firstField = el.querySelector('input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled])');
+  if (firstField) window.setTimeout(() => firstField.focus(), 0);
+}
+function closeModal(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.remove('open');
+  const target = el._returnFocus;
+  el._returnFocus = null;
+  if (target && document.contains(target)) target.focus();
+}
+function modalHasDraft(id) {
+  if (id === 'modal-import') return document.getElementById('import-tokens').value.trim() !== '';
+  if (id === 'modal-import-file') return Boolean(document.getElementById('import-file').files?.length);
+  if (id === 'modal-edit') return document.getElementById('edit-token').value !== (_editingToken || '') || document.getElementById('edit-pool').value !== _editingPool;
+  return false;
+}
+function requestCloseModal(id) {
+  if (!modalHasDraft(id)) {
+    closeModal(id);
+    return;
+  }
+  openConfirm(
+    tr('account.discardDraftTitle', null, '放弃未提交的内容'),
+    tr('account.discardDraftBody', null, '当前弹窗里有尚未提交的内容，关闭后将丢失。是否继续？'),
+    () => closeModal(id),
+  );
+}
 function openConfirm(title, body, cb) {
   _cb = async () => { closeModal('modal-confirm'); await cb(); };
   document.getElementById('confirm-title').textContent = title;
@@ -2508,7 +2634,14 @@ function openConfirm(title, body, cb) {
   openModal('modal-confirm');
 }
 document.querySelectorAll('.modal-overlay').forEach(el =>
-  el.addEventListener('click', e => { if (e.target === el) el.classList.remove('open'); }));
+  el.addEventListener('click', e => { if (e.target === el) requestCloseModal(el.id); }));
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const confirm = document.getElementById('modal-confirm');
+  if (confirm && confirm.classList.contains('open')) { closeModal('modal-confirm'); return; }
+  const open = document.querySelector('.modal-overlay.open');
+  if (open) requestCloseModal(open.id);
+});
 
 const _tooltipEl = document.createElement('div');
 _tooltipEl.className = 'admin-tooltip';

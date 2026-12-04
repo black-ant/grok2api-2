@@ -168,6 +168,7 @@
 <script src="/static/js/auth.js?v={{APP_VERSION}}"></script>
 <script src="/static/js/i18n.js?v={{APP_VERSION}}"></script>
 <script src="/static/js/toast.js?v={{APP_VERSION}}"></script>
+<script src="/static/js/confirm.js?v={{APP_VERSION}}"></script>
 <script src="/static/js/admin-header.js?v={{APP_VERSION}}"></script>
 <script src="/static/js/footer.js?v={{APP_VERSION}}"></script>
 <script>
@@ -182,7 +183,7 @@ let adminAuthKey = '';
 let allModels = [];
 let savedAliases = {};
 let draftAliases = {};
-let modelsModalTimer = 0;
+
 const freeCheckRunning = new Set();
 const freeCheckResults = new Map();
 
@@ -240,6 +241,17 @@ function normalizeAliases(value) {
 function sameAliases(a, b) {
   return JSON.stringify(normalizeAliases(a)) === JSON.stringify(normalizeAliases(b));
 }
+
+function hasUnsavedChanges() {
+  return !sameAliases(savedAliases, draftAliases);
+}
+
+window.grok2apiHasUnsavedChanges = hasUnsavedChanges;
+window.addEventListener('beforeunload', (event) => {
+  if (window.grok2apiAllowUnload || !hasUnsavedChanges()) return;
+  event.preventDefault();
+  event.returnValue = '';
+});
 
 function modelLabel(item) {
   const flags = [];
@@ -493,16 +505,10 @@ function openModelsModal() {
   modal.classList.add('open');
   modal.setAttribute('aria-hidden', 'false');
   loadModelsModal(true);
-  if (modelsModalTimer) window.clearInterval(modelsModalTimer);
-  modelsModalTimer = window.setInterval(() => loadModelsModal(false), 2000);
 }
 
 function closeModelsModal() {
   const modal = document.getElementById('models-modal');
-  if (modelsModalTimer) {
-    window.clearInterval(modelsModalTimer);
-    modelsModalTimer = 0;
-  }
   modal.classList.remove('open');
   modal.setAttribute('aria-hidden', 'true');
 }
@@ -638,7 +644,7 @@ async function saveMapping() {
 }
 
 async function restoreMapping() {
-  if (!window.confirm('确定恢复默认 FREE / SUPER 模型映射吗？')) return;
+  if (!(await confirmAction({ message: '确定恢复默认 FREE / SUPER 模型映射吗？', danger: true }))) return;
   const aliases = normalizeAliases(DEFAULT_ALIASES);
   setStatus('恢复默认中…');
   await apiFetch('/model-mapping', {

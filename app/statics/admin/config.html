@@ -1278,6 +1278,8 @@ function _refreshDirtyState({ autoNormalizeSelects = true, changedPaths = null }
   const n = Object.keys(_dirty).length;
   document.getElementById('btn-save').disabled  = n === 0;
   document.getElementById('btn-reset').disabled = n === 0;
+  const barSave = document.querySelector('.save-bar-btn-save');
+  if (barSave) barSave.disabled = n === 0;
   const bar = document.getElementById('save-bar');
   bar.classList.toggle('visible', n > 0);
   document.getElementById('save-bar-msg').textContent =
@@ -1301,6 +1303,17 @@ function _refreshDirtyState({ autoNormalizeSelects = true, changedPaths = null }
 }
 
 // ── Load config ────────────────────────────────────────────────────────────
+function hasUnsavedChanges() {
+  return Object.keys(_dirty).length > 0;
+}
+
+window.grok2apiHasUnsavedChanges = hasUnsavedChanges;
+window.addEventListener('beforeunload', (event) => {
+  if (window.grok2apiAllowUnload || !hasUnsavedChanges()) return;
+  event.preventDefault();
+  event.returnValue = '';
+});
+
 async function load() {
   try {
     _cfg = await _api('GET', '/config');
@@ -1315,8 +1328,15 @@ async function load() {
 }
 
 // ── Save ──────────────────────────────────────────────────────────────────
+let _saving = false;
+
 async function doSave() {
-  if (!Object.keys(_dirty).length) return;
+  if (_saving || !Object.keys(_dirty).length) return;
+  _saving = true;
+  const saveBtn = document.getElementById('btn-save');
+  const barSave = document.querySelector('.save-bar-btn-save');
+  if (saveBtn) saveBtn.disabled = true;
+  if (barSave) barSave.disabled = true;
 
   // Build a properly nested patch from full dotted paths.
   // "proxy.egress.mode" → {proxy:{egress:{mode:v}}}
@@ -1335,8 +1355,19 @@ async function doSave() {
     showToast(tr('config.saveSuccess', null, '更改已保存'), 'success');
   } catch (e) {
     showToast(tr('config.saveFailed', { message: e.message }, `保存更改失败: ${e.message}`), 'error');
+  } finally {
+    _saving = false;
+    const dirty = Object.keys(_dirty).length > 0;
+    if (saveBtn) saveBtn.disabled = !dirty;
+    if (barSave) barSave.disabled = !dirty;
   }
 }
+
+document.addEventListener('keydown', (event) => {
+  if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') return;
+  event.preventDefault();
+  doSave();
+});
 
 // ── Reset ─────────────────────────────────────────────────────────────────
 function doReset() {
