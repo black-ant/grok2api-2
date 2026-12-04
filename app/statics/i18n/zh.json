@@ -1,7 +1,12 @@
 {
   "common": {
     "invalidKey": "密钥无效",
-    "connectionFailed": "连接失败"
+    "connectionFailed": "连接失败",
+    "dismiss": "关闭通知",
+    "confirmTitle": "请确认",
+    "confirm": "确认",
+    "cancel": "取消",
+    "unsavedLeaveConfirm": "存在未保存的更改，切换语言会重新加载页面并丢失这些更改。是否继续？"
   },
   "login": {
     "adminPageTitle": "Grok2API - Admin",
@@ -71,6 +76,7 @@
       "editPlaceholder": "编辑这条消息",
       "stop": "停止",
       "send": "发送",
+      "scrollToBottom": "回到底部",
       "statusReady": "就绪",
       "statusConnecting": "正在连接…",
       "statusThinking": "思考中…",
@@ -240,6 +246,10 @@
     "copied": "已复制",
     "copyFailed": "复制失败",
     "loadFailed": "加载失败",
+    "loading": "正在加载账户…",
+    "loadError": "加载失败，请刷新页面重试。",
+    "discardDraftTitle": "放弃未提交的内容",
+    "discardDraftBody": "当前弹窗里有尚未提交的内容，关闭后将丢失。是否继续？",
     "notFound": "未找到该账户",
     "enterToken": "请输入 Token",
     "selectFile": "请选择文件",

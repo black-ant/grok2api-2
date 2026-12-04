@@ -1,7 +1,12 @@
 {
   "common": {
     "invalidKey": "Invalid key",
-    "connectionFailed": "Connection failed"
+    "connectionFailed": "Connection failed",
+    "dismiss": "Dismiss notification",
+    "confirmTitle": "Confirm",
+    "confirm": "Confirm",
+    "cancel": "Cancel",
+    "unsavedLeaveConfirm": "You have unsaved changes. Switching languages reloads the page and discards them. Continue?"
   },
   "login": {
     "adminPageTitle": "Grok2API - Admin",
@@ -71,6 +76,7 @@
       "editPlaceholder": "Edit this message",
       "stop": "Stop",
       "send": "Send",
+      "scrollToBottom": "Scroll to bottom",
       "statusReady": "Ready",
       "statusConnecting": "Connecting...",
       "statusThinking": "Thinking...",
@@ -240,6 +246,10 @@
     "copied": "Copied",
     "copyFailed": "Copy failed",
     "loadFailed": "Load failed",
+    "loading": "Loading accounts...",
+    "loadError": "Failed to load. Refresh the page to retry.",
+    "discardDraftTitle": "Discard unsaved input",
+    "discardDraftBody": "This dialog has unsaved input that will be lost. Continue?",
     "notFound": "Account not found",
     "enterToken": "Enter a token",
     "selectFile": "Select a file",

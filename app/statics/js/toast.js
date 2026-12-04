@@ -1,5 +1,14 @@
 /* Toast notification system */
 
+const TOAST_MAX_VISIBLE = 5;
+const TOAST_DURATION = { success: 3000, info: 4000, error: 0 };
+
+function _toastLabel(key, fallback) {
+  if (typeof window.t !== 'function') return fallback;
+  const value = window.t(key);
+  return value === key ? fallback : value;
+}
+
 function _toastContainer() {
   let c = document.getElementById('toast-container');
   if (!c) {
@@ -15,6 +24,44 @@ function _esc(s) {
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 }
 
+function _dismissToast(el) {
+  if (!el || el.classList.contains('out')) return;
+  el.classList.add('out');
+  const remove = () => el.remove();
+  el.addEventListener('animationend', remove, { once: true });
+  window.setTimeout(remove, 400);
+}
+
+function _trimToasts(container) {
+  const items = Array.from(container.querySelectorAll('.toast:not(.toast-progress)'));
+  while (items.length > TOAST_MAX_VISIBLE) {
+    const oldest = items.shift();
+    if (oldest) oldest.remove();
+  }
+}
+
+function _scheduleToastDismiss(el, delay) {
+  if (!delay) return;
+  let remaining = delay;
+  let startedAt = 0;
+  let timer = 0;
+  const start = () => {
+    startedAt = Date.now();
+    timer = window.setTimeout(() => _dismissToast(el), remaining);
+  };
+  const pause = () => {
+    if (!timer) return;
+    window.clearTimeout(timer);
+    timer = 0;
+    remaining = Math.max(0, remaining - (Date.now() - startedAt));
+  };
+  el.addEventListener('mouseenter', pause);
+  el.addEventListener('mouseleave', start);
+  el.addEventListener('focusin', pause);
+  el.addEventListener('focusout', start);
+  start();
+}
+
 function showToast(message, type = 'success') {
   const tone = type === 'error' ? 'error' : (type === 'info' ? 'info' : 'success');
   const icon = tone === 'success'
@@ -24,12 +71,23 @@ function showToast(message, type = 'success') {
       : '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>';
   const el = document.createElement('div');
   el.className = `toast toast-${tone}`;
+  el.setAttribute('role', tone === 'error' ? 'alert' : 'status');
   el.innerHTML = `<div class="toast-icon">${icon}</div><div class="toast-content">${_esc(message)}</div>`;
-  _toastContainer().appendChild(el);
-  setTimeout(() => {
-    el.classList.add('out');
-    el.addEventListener('animationend', () => el.remove(), { once: true });
-  }, 3000);
+
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'toast-close';
+  const closeLabel = _toastLabel('common.dismiss', '关闭通知');
+  close.setAttribute('aria-label', closeLabel);
+  close.setAttribute('title', closeLabel);
+  close.innerHTML = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg>';
+  close.addEventListener('click', () => _dismissToast(el));
+  el.appendChild(close);
+
+  const container = _toastContainer();
+  container.appendChild(el);
+  _trimToasts(container);
+  _scheduleToastDismiss(el, TOAST_DURATION[tone] || 0);
 }
 
 /**
@@ -47,7 +105,7 @@ function showProgressToast(label) {
   const SPIN = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="animation:spin .8s linear infinite"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>';
 
   const el = document.createElement('div');
-  el.className = 'toast toast-info';
+  el.className = 'toast toast-info toast-progress';
   el.innerHTML = `
     <div class="toast-icon">${SPIN}</div>
     <div class="toast-content">
