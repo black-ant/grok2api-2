@@ -32,11 +32,14 @@
     .log-action-btn { height:24px; padding:0 8px; border:1px solid #e5e5e5; border-radius:7px; background:#fff; color:#555; font-size:11px; font-weight:650; cursor:pointer; white-space:nowrap }
     .log-action-btn:hover { background:#f6f6f6; color:#111 }
     .log-action-btn.is-danger:hover { border-color:#fecaca; background:#fef2f2; color:#dc2626 }
-    .pager { display:flex; align-items:center; justify-content:flex-end; gap:10px; padding:12px 14px; border-top:1px solid #eee; background:#fff }
+    .pager { display:flex; align-items:center; justify-content:flex-end; gap:10px; padding:12px 14px; border-top:1px solid #eee; background:#fff; flex-wrap:wrap }
     .pager-info { font-size:12px; color:var(--fg-muted); white-space:nowrap }
     .pager-btn { height:32px; padding:0 12px; border:1px solid #ddd; border-radius:8px; background:#fff; color:#111; font-size:12px; font-weight:650; cursor:pointer }
     .pager-btn:hover:not(:disabled) { background:#f5f5f5 }
     .pager-btn:disabled { color:#aaa; cursor:not-allowed; background:#fafafa }
+    .pager-size { width:108px; height:32px; margin-right:auto }
+    .pager-jump { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--fg-muted); white-space:nowrap }
+    .pager-input { width:64px; height:32px; padding:0 6px; text-align:center; border:1px solid #ddd; border-radius:8px; background:#fff; font-size:12px; color:#111 }
     .log-detail-modal { width:min(960px,94vw); max-height:88vh; overflow:auto }
     .log-detail-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:14px }
     .log-detail-actions { display:flex; align-items:center; gap:8px; flex-shrink:0 }
@@ -101,9 +104,20 @@
       </tbody>
     </table>
     <div class="pager" id="log-pager">
+      <select class="input pager-size" id="page-size" aria-label="每页条数">
+        <option value="20">20 条/页</option>
+        <option value="50">50 条/页</option>
+        <option value="100">100 条/页</option>
+      </select>
+      <button type="button" class="pager-btn" id="first-page">首页</button>
       <button type="button" class="pager-btn" id="prev-page">上一页</button>
       <div class="pager-info" id="pager-info">—</div>
       <button type="button" class="pager-btn" id="next-page">下一页</button>
+      <button type="button" class="pager-btn" id="last-page">末页</button>
+      <label class="pager-jump">跳至
+        <input class="pager-input" id="page-jump" type="number" min="1" step="1" inputmode="numeric" aria-label="跳转页码">
+        页
+      </label>
     </div>
   </div>
 </main>
@@ -145,6 +159,7 @@ let retainedDates = [];
 let currentPage = 1;
 let pageSize = 20;
 let totalLogs = 0;
+let maxLogs = 500;
 let activeLogDetail = null;
 let statusFilter = 'all';
 
@@ -357,6 +372,47 @@ async function copyCurl() {
   }
 }
 
+function pageCountOf() {
+  return Math.max(1, Math.ceil(totalLogs / pageSize));
+}
+
+function readUrlState() {
+  const params = new URLSearchParams(location.search);
+  const size = Number(params.get('size'));
+  pageSize = [20, 50, 100].includes(size) ? size : 20;
+  const status = params.get('status');
+  statusFilter = ['all', '2xx', '3xx', '4xx', '5xx'].includes(status) ? status : 'all';
+  const page = Number(params.get('page'));
+  currentPage = Number.isFinite(page) && page >= 1 ? Math.floor(page) : 1;
+  document.getElementById('page-size').value = String(pageSize);
+  document.getElementById('status-filter').value = statusFilter;
+}
+
+function syncUrlState(push) {
+  const params = new URLSearchParams();
+  if (statusFilter !== 'all') params.set('status', statusFilter);
+  if (pageSize !== 20) params.set('size', String(pageSize));
+  if (currentPage > 1) params.set('page', String(currentPage));
+  const query = params.toString();
+  const url = query ? `${location.pathname}?${query}` : location.pathname;
+  if (push) history.pushState(null, '', url);
+  else history.replaceState(null, '', url);
+}
+
+async function goToPage(page) {
+  const target = Math.min(Math.max(1, Number(page) || 1), pageCountOf());
+  if (target === currentPage) {
+    document.getElementById('page-jump').value = String(currentPage);
+    return;
+  }
+  currentPage = target;
+  try {
+    await loadLogs(true);
+  } catch (e) {
+    window.showToast?.('请求日志加载失败', 'error');
+  }
+}
+
 function renderRows() {
   const rows = document.getElementById('log-rows');
   const count = document.getElementById('log-count');
@@ -364,10 +420,15 @@ function renderRows() {
   const start = totalLogs ? (currentPage - 1) * pageSize + 1 : 0;
   const end = Math.min(totalLogs, (currentPage - 1) * pageSize + requestLogs.length);
 
-  count.textContent = `${totalLogs} 条 / 今天和昨天`;
+  count.textContent = `${totalLogs} 条 / 仅保留最近 ${maxLogs} 条`;
   document.getElementById('pager-info').textContent = `${start}-${end} / ${totalLogs}，第 ${currentPage}/${pageCount} 页`;
+  const jump = document.getElementById('page-jump');
+  jump.max = String(pageCount);
+  if (document.activeElement !== jump) jump.value = String(currentPage);
+  document.getElementById('first-page').disabled = currentPage <= 1;
   document.getElementById('prev-page').disabled = currentPage <= 1;
   document.getElementById('next-page').disabled = currentPage >= pageCount;
+  document.getElementById('last-page').disabled = currentPage >= pageCount;
   if (!requestLogs.length) {
     rows.innerHTML = `<tr><td colspan="12" class="loading-cell">${statusFilter === 'all' ? '暂无日志' : '暂无符合条件的日志'}</td></tr>`;
     return;
@@ -395,7 +456,7 @@ function renderRows() {
   });
 }
 
-async function loadLogs() {
+async function loadLogs(push) {
   const offset = (currentPage - 1) * pageSize;
   const query = new URLSearchParams({
     limit: String(pageSize),
@@ -411,20 +472,54 @@ async function loadLogs() {
   retainedDates = payload.retained_dates || [];
   requestLogs = payload.items || [];
   totalLogs = Number(payload.total || requestLogs.length || 0);
+  maxLogs = Number(payload.max_entries || maxLogs);
   statusFilter = payload.status || statusFilter;
   document.getElementById('status-filter').value = statusFilter;
   const pageCount = Math.max(1, Math.ceil(totalLogs / pageSize));
   if (currentPage > pageCount) {
     currentPage = pageCount;
-    return loadLogs();
+    return loadLogs(push);
   }
   renderRows();
+  syncUrlState(push);
 }
 
-function openDetail(item) {
+async function fetchLogDetail(id) {
+  const res = await fetch(`${ADMIN_API}/request-logs/${encodeURIComponent(id)}`, {
+    headers: { Authorization: `Bearer ${adminAuthKey}` },
+    cache: 'no-store',
+  });
+  if (!res.ok) throw new Error(await res.text() || res.statusText);
+  return res.json();
+}
+
+async function openDetail(item) {
   if (!item) return;
-  activeLogDetail = item;
   const overlay = document.getElementById('detail-overlay');
+  const requestId = item.id || '';
+  activeLogDetail = item;
+  document.getElementById('detail-title').textContent = `${item.method || ''} ${item.path || ''}`;
+  document.getElementById('detail-meta').innerHTML = '<span class="log-pill">详情加载中…</span>';
+  document.getElementById('detail-routing').innerHTML = '';
+  document.getElementById('detail-request').textContent = '';
+  document.getElementById('detail-response').textContent = '';
+  overlay.classList.add('open');
+  overlay.setAttribute('aria-hidden', 'false');
+  let detail = item;
+  try {
+    if (requestId) detail = await fetchLogDetail(requestId);
+  } catch (error) {
+    if (activeLogDetail?.id !== requestId) return;
+    document.getElementById('detail-meta').innerHTML = '<span class="log-pill">详情加载失败</span>';
+    window.showToast?.('详情加载失败', 'error');
+    return;
+  }
+  if (activeLogDetail?.id !== requestId) return;
+  activeLogDetail = detail;
+  renderDetail(detail);
+}
+
+function renderDetail(item) {
   const routing = item.routing || {};
   const proxy = routing.proxy && typeof routing.proxy === 'object' ? routing.proxy : {};
   const proxyEndpoint = [proxy.server, proxy.port].filter((value) => value !== undefined && value !== null && value !== '').join(':');
@@ -453,8 +548,6 @@ function openDetail(item) {
   document.getElementById('detail-routing').innerHTML = renderRouteDetail(item);
   document.getElementById('detail-request').textContent = pretty(buildRequestDetail(item));
   document.getElementById('detail-response').textContent = pretty(buildResponseDetail(item));
-  overlay.classList.add('open');
-  overlay.setAttribute('aria-hidden', 'false');
 }
 
 function closeDetail() {
@@ -491,21 +584,31 @@ function waitI18n() {
     statusFilter = event.target.value || 'all';
     currentPage = 1;
     try {
-      await loadLogs();
+      await loadLogs(true);
     } catch (e) {
       window.showToast?.('请求日志加载失败', 'error');
     }
   });
-  document.getElementById('prev-page').addEventListener('click', async () => {
-    if (currentPage <= 1) return;
-    currentPage -= 1;
-    await loadLogs();
+  document.getElementById('prev-page').addEventListener('click', () => goToPage(currentPage - 1));
+  document.getElementById('next-page').addEventListener('click', () => goToPage(currentPage + 1));
+  document.getElementById('first-page').addEventListener('click', () => goToPage(1));
+  document.getElementById('last-page').addEventListener('click', () => goToPage(pageCountOf()));
+  document.getElementById('page-jump').addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    goToPage(event.target.value);
   });
-  document.getElementById('next-page').addEventListener('click', async () => {
-    const pageCount = Math.max(1, Math.ceil(totalLogs / pageSize));
-    if (currentPage >= pageCount) return;
-    currentPage += 1;
-    await loadLogs();
+  document.getElementById('page-jump').addEventListener('change', (event) => {
+    goToPage(event.target.value);
+  });
+  document.getElementById('page-size').addEventListener('change', async (event) => {
+    pageSize = Number(event.target.value) || 20;
+    currentPage = 1;
+    try {
+      await loadLogs(true);
+    } catch (e) {
+      window.showToast?.('请求日志加载失败', 'error');
+    }
   });
   document.getElementById('detail-close').addEventListener('click', closeDetail);
   document.getElementById('copy-curl-btn').addEventListener('click', copyCurl);
@@ -524,7 +627,16 @@ function waitI18n() {
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') closeDetail();
   });
+  window.addEventListener('popstate', async () => {
+    readUrlState();
+    try {
+      await loadLogs();
+    } catch (e) {
+      window.showToast?.('请求日志加载失败', 'error');
+    }
+  });
 
+  readUrlState();
   try {
     await loadLogs();
   } catch (e) {

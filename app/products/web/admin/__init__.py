@@ -338,6 +338,28 @@ async def runtime_status():
     )
 
 
+def _request_log_side_summary(payload: Any) -> dict[str, Any]:
+    if not isinstance(payload, dict):
+        return {"content_type": "", "bytes": 0, "truncated": False}
+    return {
+        "content_type": payload.get("content_type") or "",
+        "bytes": payload.get("bytes") or 0,
+        "truncated": bool(payload.get("truncated")),
+    }
+
+
+def _summarize_request_log(entry: dict[str, Any]) -> dict[str, Any]:
+    """List rows only need metadata; bodies and headers load on demand."""
+    summary = {
+        key: value
+        for key, value in entry.items()
+        if key not in {"request", "response", "audit", "query_params"}
+    }
+    summary["request"] = _request_log_side_summary(entry.get("request"))
+    summary["response"] = _request_log_side_summary(entry.get("response"))
+    return summary
+
+
 @router.get("/request-logs", tags=[_TAG_ADMIN_SYSTEM])
 async def get_request_logs(
     limit: int = Query(200, ge=1, le=1000),
@@ -349,16 +371,41 @@ async def get_request_logs(
         content=orjson.dumps(
             {
                 "retention_days": request_log_store.retention_days,
+                "max_entries": request_log_store.max_entries,
                 "retained_dates": request_log_store.retained_dates(),
                 "total": total,
                 "limit": limit,
                 "offset": offset,
                 "status": status,
-                "items": await request_log_store.list(limit=limit, offset=offset, status_class=status),
+                "items": [
+                    _summarize_request_log(item)
+                    for item in await request_log_store.list(
+                        limit=limit, offset=offset, status_class=status
+                    )
+                ],
             }
         ),
         media_type="application/json",
     )
+
+
+@router.get("/request-logs/{request_id}", tags=[_TAG_ADMIN_SYSTEM])
+async def get_request_log_detail(request_id: str):
+    if not re.fullmatch(r"[0-9a-f]{12}", request_id):
+        raise ValidationError(
+            "Invalid request log id",
+            param="request_id",
+            code="invalid_request_log_id",
+        )
+    entry = await request_log_store.get(request_id)
+    if entry is None:
+        raise AppError(
+            "Request log not found",
+            kind=ErrorKind.VALIDATION,
+            code="request_log_not_found",
+            status=404,
+        )
+    return Response(content=orjson.dumps(entry), media_type="application/json")
 
 
 def _validate_audit_filters(period: str, operation: str | None) -> tuple[float, float, str, str]:
@@ -399,6 +446,7 @@ async def get_request_audits(
                 "period": period,
                 "range": {"start": start_at, "end": end_at},
                 "retention_days": request_log_store.retention_days,
+                "max_entries": request_log_store.max_entries,
                 "retained_dates": request_log_store.retained_dates(),
                 "total": total,
                 "limit": limit,
@@ -425,6 +473,7 @@ async def get_request_audit_summary(
         status=status,
     )
     summary["retention_days"] = request_log_store.retention_days
+    summary["max_entries"] = request_log_store.max_entries
     summary["retained_dates"] = request_log_store.retained_dates()
     return Response(content=orjson.dumps(summary), media_type="application/json")
 
