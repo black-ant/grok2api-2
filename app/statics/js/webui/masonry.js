@@ -70,6 +70,11 @@
     if (typeof showToast === 'function') showToast(message, type);
   }
 
+  // Enter during IME composition only commits the candidate, it must not submit.
+  function isComposingEvent(event) {
+    return Boolean(event && (event.isComposing || event.keyCode === 229));
+  }
+
   function buildWebSocketUrl(path, params = {}) {
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const url = new URL(path, `${protocol}//${window.location.host}`);
@@ -116,7 +121,6 @@
 
   function setSending(next) {
     sending = next;
-    if (promptInput) promptInput.disabled = next;
     if (aspectRatioSelect) aspectRatioSelect.disabled = next;
     qualityToggle?.querySelectorAll('.webui-masonry-toggle-btn').forEach((button) => {
       button.disabled = next;
@@ -702,10 +706,10 @@
   promptInput?.addEventListener('input', resizePromptInput);
   aspectRatioSelect?.addEventListener('change', syncAspectRatioIndicator);
   promptInput?.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' && !event.shiftKey) {
-      event.preventDefault();
-      void startGeneration();
-    }
+    if (event.key !== 'Enter' || event.shiftKey || isComposingEvent(event)) return;
+    event.preventDefault();
+    if (sending) return;
+    void startGeneration();
   });
 
   window.addEventListener('beforeunload', () => {

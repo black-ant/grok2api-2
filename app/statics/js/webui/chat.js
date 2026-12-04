@@ -14,6 +14,7 @@
   const statusEl = document.getElementById('status');
   const promptInput = document.getElementById('promptInput');
   const sendBtn = document.getElementById('sendBtn');
+  const scrollBottomBtn = document.getElementById('scrollBottomBtn');
   const newChatBtn = document.getElementById('newChatBtn');
   const sidebarToggleBtn = document.getElementById('sidebarToggleBtn');
   const sessionList = document.getElementById('sessionList');
@@ -40,7 +41,10 @@
   let activeEdit = null;
   const PROMPT_MIN_HEIGHT = 36;
   const PROMPT_MAX_HEIGHT = 108;
+  const ASSISTANT_RENDER_INTERVAL_MS = 60;
+  const THREAD_BOTTOM_THRESHOLD = 80;
   let pendingThreadScrollFrame = 0;
+  let threadFollowsBottom = true;
   let sessionListRenderSignature = '';
 
   function text(key, fallback, params) {
@@ -51,6 +55,11 @@
 
   function toast(message, type = 'info') {
     if (typeof showToast === 'function') showToast(message, type);
+  }
+
+  // Enter during IME composition only commits the candidate, it must not submit.
+  function isComposingEvent(event) {
+    return Boolean(event && (event.isComposing || event.keyCode === 229));
   }
 
   function formatModelOptionLabel(modelId, fallbackName) {
@@ -782,17 +791,37 @@
 
   function setSending(next) {
     sending = next;
-    promptInput.disabled = next;
+    // Keep the prompt editable while streaming so the next message can be
+    // composed; only the send button turns into stop.
     modelSelect.disabled = next;
     if (systemInput) systemInput.disabled = next;
     renderSendButton();
   }
 
-  function scrollThread() {
+  function distanceFromThreadBottom() {
+    return Math.max(0, thread.scrollHeight - thread.scrollTop - thread.clientHeight);
+  }
+
+  function updateScrollBottomButton() {
+    if (!scrollBottomBtn) return;
+    scrollBottomBtn.hidden = distanceFromThreadBottom() <= THREAD_BOTTOM_THRESHOLD;
+  }
+
+  function scrollThread(force = false) {
+    if (force) threadFollowsBottom = true;
+    if (!threadFollowsBottom) {
+      updateScrollBottomButton();
+      return;
+    }
     if (pendingThreadScrollFrame) return;
     pendingThreadScrollFrame = window.requestAnimationFrame(() => {
       pendingThreadScrollFrame = 0;
+      if (!threadFollowsBottom) {
+        updateScrollBottomButton();
+        return;
+      }
       thread.scrollTop = thread.scrollHeight;
+      updateScrollBottomButton();
     });
   }
 
@@ -1092,6 +1121,7 @@
       likeBtn: null,
       dislikeBtn: null,
       renderFrame: 0,
+      lastRenderAt: 0,
     };
 
     if (role === 'assistant') {
@@ -1230,22 +1260,27 @@
 
   function scheduleAssistantEntryRender(entry) {
     if (!entry) return;
-    if (!entry.renderFrame) {
-      entry.renderFrame = window.requestAnimationFrame(() => {
-        renderAssistantEntry(entry);
-        scrollThread();
-      });
-    } else {
+    if (entry.renderFrame) {
       scrollThread();
+      return;
     }
+    const elapsed = Date.now() - (entry.lastRenderAt || 0);
+    const wait = Math.max(0, ASSISTANT_RENDER_INTERVAL_MS - elapsed);
+    entry.renderFrame = window.setTimeout(() => {
+      entry.renderFrame = 0;
+      entry.lastRenderAt = Date.now();
+      renderAssistantEntry(entry);
+      scrollThread();
+    }, wait);
   }
 
   function flushAssistantEntry(entry) {
     if (!entry) return;
     if (entry.renderFrame) {
-      window.cancelAnimationFrame(entry.renderFrame);
+      window.clearTimeout(entry.renderFrame);
       entry.renderFrame = 0;
     }
+    entry.lastRenderAt = Date.now();
     renderAssistantEntry(entry);
   }
 
@@ -1286,7 +1321,7 @@
         index,
       );
     });
-    scrollThread();
+    scrollThread(true);
   }
 
   function renderSessionList() {
@@ -1506,6 +1541,7 @@
     void userEntry;
     const assistantCreatedAt = Date.now();
     const assistantEntry = createMessage('assistant', '', '', -1);
+    scrollThread(true);
 
     promptInput.value = '';
     pendingFiles = [];
@@ -1612,6 +1648,24 @@
       setStatus(text('webui.chat.statusDone', 'Completed'));
     } catch (error) {
       if (error && error.name === 'AbortError') {
+        if (hasMessageContent(assistantEntry.text)) {
+          const stoppedReasoning = hasVisibleReasoning(assistantEntry.reasoningText) ? assistantEntry.reasoningText : '';
+          messages.push({
+            role: 'assistant',
+            content: assistantEntry.text,
+            reasoning_content: stoppedReasoning,
+            createdAt: assistantCreatedAt,
+            feedback: '',
+          });
+          syncCurrentSession();
+          finalizeAssistantEntry(assistantEntry, messages.length - 1);
+        } else {
+          if (assistantEntry.renderFrame) {
+            window.clearTimeout(assistantEntry.renderFrame);
+            assistantEntry.renderFrame = 0;
+          }
+          assistantEntry.wrap.remove();
+        }
         setStatus(text('webui.chat.statusStopped', 'Stopped'));
       } else {
         messages.push({
@@ -1696,17 +1750,27 @@
     if (event.target === sessionModal) closeSessionModal(false);
   });
   sessionModalInput.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') {
+    if (event.key === 'Enter' && !isComposingEvent(event)) {
       event.preventDefault();
       closeSessionModal(sessionModalInput.value);
     }
   });
   promptInput.addEventListener('input', resizePromptInput);
   promptInput.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' && !event.shiftKey) {
-      event.preventDefault();
-      sendMessage();
-    }
+    if (event.key !== 'Enter' || event.shiftKey || isComposingEvent(event)) return;
+    event.preventDefault();
+    sendMessage();
+  });
+
+  thread.addEventListener('scroll', () => {
+    threadFollowsBottom = distanceFromThreadBottom() <= THREAD_BOTTOM_THRESHOLD;
+    updateScrollBottomButton();
+  }, { passive: true });
+
+  scrollBottomBtn?.addEventListener('click', () => {
+    threadFollowsBottom = true;
+    thread.scrollTop = thread.scrollHeight;
+    updateScrollBottomButton();
   });
 
   boot().catch((error) => {
