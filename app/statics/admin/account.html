@@ -1279,6 +1279,7 @@
 <script src="/static/js/auth.js?v={{APP_VERSION}}"></script>
 <script src="/static/js/admin-header.js?v={{APP_VERSION}}"></script>
 <script src="/static/js/toast.js?v={{APP_VERSION}}"></script>
+<script src="/static/js/modal-focus.js?v={{APP_VERSION}}"></script>
 <script src="/static/js/footer.js?v={{APP_VERSION}}"></script>
 <script>
 // ── State ──────────────────────────────────────────────────────────────────
@@ -1357,6 +1358,7 @@ function waitI18n() {
   await renderAdminHeader?.();
   await renderSiteFooter?.();
   initFilterMenu();
+  initTableKeyboardNav();
   const key = await adminKey.get();
   if (!key || !await verifyKey(ADMIN_API + '/verify', key).catch(() => false))
     return location.href = '/admin/login';
@@ -1371,7 +1373,18 @@ async function _api(method, path, body) {
     headers: { ...(body != null && { 'Content-Type': 'application/json' }), Authorization: `Bearer ${key}` },
     ...(body != null && { body: JSON.stringify(body) }),
   });
-  if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.detail || r.status); }
+  if (!r.ok) {
+    const payload = await r.json().catch(() => null);
+    const errObj = payload && typeof payload.error === 'object' ? payload.error : null;
+    const detailObj = payload && payload.detail && typeof payload.detail === 'object' ? payload.detail : null;
+    const message =
+      (errObj && errObj.message) ||
+      (typeof payload?.detail === 'string' ? payload.detail : '') ||
+      (detailObj && detailObj.message) ||
+      payload?.message ||
+      String(r.status);
+    throw new Error(String(message));
+  }
   return r.json();
 }
 
@@ -1700,6 +1713,42 @@ function renderTable(view = getTokenView()) {
   prev.disabled = curPage <= 1; next.disabled = curPage >= pages;
   updateBatchBtns();
   saveViewState();
+}
+
+// Arrow keys move between the same control across rows so a long list does not
+// have to be walked with Tab alone; Home/End jump to the row's first/last one.
+function initTableKeyboardNav() {
+  const tbody = document.getElementById('tbody');
+  if (!tbody || tbody._keyboardNav) return;
+  tbody._keyboardNav = true;
+  const focusablesOf = (row) => Array.from(row.querySelectorAll(
+    'button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href]',
+  ));
+  tbody.addEventListener('keydown', (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
+    const control = event.target.closest('button, input, select, a[href]');
+    if (!control) return;
+    const row = control.closest('tr');
+    if (!row || row.parentElement !== tbody) return;
+    if (event.key === 'Home' || event.key === 'End') {
+      const list = focusablesOf(row);
+      if (!list.length) return;
+      event.preventDefault();
+      (event.key === 'Home' ? list[0] : list[list.length - 1]).focus();
+      return;
+    }
+    const rows = Array.from(tbody.querySelectorAll('tr'));
+    const targetRow = rows[rows.indexOf(row) + (event.key === 'ArrowDown' ? 1 : -1)];
+    if (!targetRow) return;
+    const targetList = focusablesOf(targetRow);
+    if (!targetList.length) return;
+    const position = focusablesOf(row).indexOf(control);
+    event.preventDefault();
+    const target = targetList[Math.min(Math.max(position, 0), targetList.length - 1)];
+    target.focus();
+    targetRow.scrollIntoView({ block: 'nearest' });
+  });
 }
 
 function rowHtml(t) {
@@ -2599,6 +2648,7 @@ function openModal(id) {
   if (!el) return;
   el._returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   el.classList.add('open');
+  window.activateFocusTrap?.(el);
   const firstField = el.querySelector('input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled])');
   if (firstField) window.setTimeout(() => firstField.focus(), 0);
 }
@@ -2606,6 +2656,7 @@ function closeModal(id) {
   const el = document.getElementById(id);
   if (!el) return;
   el.classList.remove('open');
+  window.deactivateFocusTrap?.(el);
   const target = el._returnFocus;
   el._returnFocus = null;
   if (target && document.contains(target)) target.focus();

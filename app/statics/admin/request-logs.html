@@ -152,6 +152,7 @@
 <script src="/static/js/auth.js?v={{APP_VERSION}}"></script>
 <script src="/static/js/admin-header.js?v={{APP_VERSION}}"></script>
 <script src="/static/js/toast.js?v={{APP_VERSION}}"></script>
+<script src="/static/js/modal-focus.js?v={{APP_VERSION}}"></script>
 <script src="/static/js/confirm.js?v={{APP_VERSION}}"></script>
 <script src="/static/js/footer.js?v={{APP_VERSION}}"></script>
 <script>
@@ -438,7 +439,7 @@ function renderRows() {
     return;
   }
   rows.innerHTML = requestLogs.map((item, index) => `
-    <tr data-index="${index}" tabindex="0" aria-label="查看请求详情">
+    <tr data-index="${index}" tabindex="${index === 0 ? '0' : '-1'}" aria-label="查看请求详情">
       <td>${esc(fmtTime(item.started_at))}</td>
       <td><span class="log-method">${esc(item.method)}</span></td>
       <td class="log-path" title="${esc(item.path || '')}${item.query ? '?' + esc(item.query) : ''}">${esc(item.path || '')}${item.query ? '?' + esc(item.query) : ''}</td>
@@ -452,17 +453,34 @@ function renderRows() {
       <td>${fmtBytes(item.response?.bytes)}${item.response?.truncated ? ' <span class="log-muted">截断</span>' : ''}</td>
       <td>${renderModelActions(item)}</td>
     </tr>`).join('');
-  rows.querySelectorAll('tr[data-index]').forEach((row) => {
+  const rowList = Array.from(rows.querySelectorAll('tr[data-index]'));
+  const setTabStop = (row) => rowList.forEach((tr) => { tr.tabIndex = tr === row ? 0 : -1; });
+  rowList.forEach((row) => {
     const open = () => openDetail(requestLogs[Number(row.dataset.index)]);
     row.addEventListener('click', (event) => {
       if (event.target.closest('[data-model-action]')) return;
       open();
     });
+    row.addEventListener('focus', () => setTabStop(row));
     row.addEventListener('keydown', (event) => {
-      if (event.key !== 'Enter' && event.key !== ' ') return;
-      if (event.target.closest('[data-model-action]')) return;
+      if (event.key === 'Enter' || event.key === ' ') {
+        if (event.target.closest('[data-model-action]')) return;
+        event.preventDefault();
+        open();
+        return;
+      }
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
       event.preventDefault();
-      open();
+      const index = rowList.indexOf(row);
+      const next = event.key === 'Home'
+        ? rowList[0]
+        : event.key === 'End'
+          ? rowList[rowList.length - 1]
+          : rowList[index + (event.key === 'ArrowDown' ? 1 : -1)];
+      if (!next) return;
+      setTabStop(next);
+      next.focus();
+      next.scrollIntoView({ block: 'nearest' });
     });
   });
 }
@@ -535,6 +553,7 @@ async function openDetail(item) {
   detailReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   overlay.classList.add('open');
   overlay.setAttribute('aria-hidden', 'false');
+  window.activateFocusTrap?.(overlay);
   document.getElementById('detail-close')?.focus();
   let detail = item;
   try {
@@ -585,6 +604,7 @@ function closeDetail() {
   const overlay = document.getElementById('detail-overlay');
   overlay.classList.remove('open');
   overlay.setAttribute('aria-hidden', 'true');
+  window.deactivateFocusTrap?.(overlay);
   activeLogDetail = null;
   const target = detailReturnFocus;
   detailReturnFocus = null;

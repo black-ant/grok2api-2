@@ -168,6 +168,7 @@
 <script src="/static/js/auth.js?v={{APP_VERSION}}"></script>
 <script src="/static/js/i18n.js?v={{APP_VERSION}}"></script>
 <script src="/static/js/toast.js?v={{APP_VERSION}}"></script>
+<script src="/static/js/modal-focus.js?v={{APP_VERSION}}"></script>
 <script src="/static/js/confirm.js?v={{APP_VERSION}}"></script>
 <script src="/static/js/admin-header.js?v={{APP_VERSION}}"></script>
 <script src="/static/js/footer.js?v={{APP_VERSION}}"></script>
@@ -316,6 +317,7 @@ function closeFreeCheckModal() {
   const modal = document.getElementById('free-check-modal');
   modal.classList.remove('open');
   modal.setAttribute('aria-hidden', 'true');
+  window.deactivateFocusTrap?.(modal);
 }
 
 function freeCheckResultView(result) {
@@ -379,6 +381,7 @@ function openFreeCheckModal() {
   const modal = document.getElementById('free-check-modal');
   modal.classList.add('open');
   modal.setAttribute('aria-hidden', 'false');
+  window.activateFocusTrap?.(modal);
   setTimeout(() => document.querySelector('[data-free-check-model]')?.focus(), 0);
 }
 
@@ -504,6 +507,7 @@ function openModelsModal() {
   const modal = document.getElementById('models-modal');
   modal.classList.add('open');
   modal.setAttribute('aria-hidden', 'false');
+  window.activateFocusTrap?.(modal);
   loadModelsModal(true);
 }
 
@@ -511,6 +515,7 @@ function closeModelsModal() {
   const modal = document.getElementById('models-modal');
   modal.classList.remove('open');
   modal.setAttribute('aria-hidden', 'true');
+  window.deactivateFocusTrap?.(modal);
 }
 
 function syncButtons() {

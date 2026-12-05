@@ -41,6 +41,7 @@
     resolver = null;
     overlay.classList.remove('open');
     overlay.setAttribute('aria-hidden', 'true');
+    window.deactivateFocusTrap?.(overlay);
     const target = returnFocus;
     returnFocus = null;
     if (target && document.contains(target)) target.focus();
@@ -61,6 +62,7 @@
     ok.classList.toggle('is-danger', Boolean(opts.danger));
     dialog.classList.add('open');
     dialog.setAttribute('aria-hidden', 'false');
+    window.activateFocusTrap?.(dialog);
     window.setTimeout(() => ok.focus(), 0);
     return new Promise((resolve) => { resolver = resolve; });
   }
