@@ -100,6 +100,19 @@
     .cfg-row:hover { background:#fcfcfc }
     .cfg-row.modified { background:#fffaf0 }
     .cfg-row.modified:hover { background:#fff6e7 }
+    .cfg-row.has-error { background:#fff6f6 }
+    .cfg-row.has-error:hover { background:#fff1f1 }
+    .cfg-row.has-error .cfg-text,
+    .cfg-row.has-error .cfg-textarea,
+    .cfg-row.has-error .cfg-select,
+    .cfg-row.has-error .cfg-number { border-color:#dc2626 }
+    .cfg-field-error {
+      grid-column:1 / -1;
+      margin-top:-6px;
+      font-size:12px;
+      line-height:1.6;
+      color:#b91c1c;
+    }
     .cfg-label-col { min-width:0; display:grid; gap:3px; align-content:start }
     .cfg-label {
       display:inline-flex;
@@ -876,7 +889,20 @@ async function _api(method, path, body) {
     headers: { ...(body != null && { 'Content-Type': 'application/json' }), Authorization: `Bearer ${key}` },
     ...(body != null && { body: JSON.stringify(body) }),
   });
-  if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.detail || r.status); }
+  if (!r.ok) {
+    const payload = await r.json().catch(() => null);
+    const errObj = payload && typeof payload.error === 'object' ? payload.error : null;
+    const detailObj = payload && payload.detail && typeof payload.detail === 'object' ? payload.detail : null;
+    const message =
+      (errObj && errObj.message) ||
+      (typeof payload?.detail === 'string' ? payload.detail : '') ||
+      (detailObj && detailObj.message) ||
+      payload?.message ||
+      String(r.status);
+    const error = new Error(String(message));
+    error.param = (errObj && errObj.param) || (detailObj && detailObj.param) || payload?.param || '';
+    throw error;
+  }
   return r.json();
 }
 
@@ -1025,6 +1051,7 @@ function renderInput(field, section, value) {
   const fp = _fullPath(section, field.key);
 
   const onChange = (v) => {
+    _clearFieldError(fp);
     const wasDirty = fp in _dirty;
     const orig = _getValue(section, field.key, field);
     const same = String(orig) === String(v) || orig === v;
@@ -1327,12 +1354,82 @@ async function load() {
   }
 }
 
+// ── Field-level save errors ────────────────────────────────────────────────
+// The backend reports the failing config path in error.param. Resolve it to
+// the rendered row so a failed save can point at the exact field.
+function _resolveErrorField(param) {
+  const raw = String(param || '').trim();
+  if (!raw) return null;
+  let path = '';
+  if (_rowRefs.has(raw)) path = raw;
+  else {
+    const lower = raw.toLowerCase();
+    for (const key of _rowRefs.keys()) {
+      if (key.toLowerCase() === lower) { path = key; break; }
+    }
+    if (!path) {
+      for (const key of _rowRefs.keys()) {
+        if (key.toLowerCase().endsWith(`.${lower}`)) { path = key; break; }
+      }
+    }
+  }
+  if (!path) return null;
+  const row = _rowRefs.get(path);
+  if (!row) return null;
+  if (!row.getClientRects().length) {
+    const tabId = _tabFieldIndex.get(path);
+    if (tabId) switchTab(tabId);
+    if (!row.getClientRects().length) return null;
+  }
+  return { path, row };
+}
+
+function _clearFieldErrors() {
+  document.querySelectorAll('.cfg-row.has-error').forEach((row) => row.classList.remove('has-error'));
+  document.querySelectorAll('.cfg-field-error').forEach((node) => node.remove());
+  document.querySelectorAll('.cfg-row [aria-invalid="true"]').forEach((input) => {
+    input.removeAttribute('aria-invalid');
+    input.removeAttribute('aria-describedby');
+  });
+}
+
+function _clearFieldError(path) {
+  const row = _rowRefs.get(path);
+  if (!row || !row.classList.contains('has-error')) return;
+  row.classList.remove('has-error');
+  row.querySelector('.cfg-field-error')?.remove();
+  row.querySelectorAll('[aria-invalid="true"]').forEach((input) => {
+    input.removeAttribute('aria-invalid');
+    input.removeAttribute('aria-describedby');
+  });
+}
+
+function _showFieldError(field, message) {
+  if (!field) return false;
+  _clearFieldErrors();
+  const { path, row } = field;
+  row.classList.add('has-error');
+  const errorId = `cfg-error-${path.replace(/[^\w-]+/g, '-')}`;
+  const node = _el('div', { class: 'cfg-field-error', id: errorId, role: 'alert' },
+    tr('config.fieldError', { message }, `此项保存失败：${message}`));
+  row.appendChild(node);
+  row.querySelectorAll('input, select, textarea').forEach((input) => {
+    input.setAttribute('aria-invalid', 'true');
+    input.setAttribute('aria-describedby', errorId);
+  });
+  row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const target = row.querySelector('input:not([type="hidden"]), select, textarea');
+  if (target) target.focus({ preventScroll: true });
+  return true;
+}
+
 // ── Save ──────────────────────────────────────────────────────────────────
 let _saving = false;
 
 async function doSave() {
   if (_saving || !Object.keys(_dirty).length) return;
   _saving = true;
+  _clearFieldErrors();
   const saveBtn = document.getElementById('btn-save');
   const barSave = document.querySelector('.save-bar-btn-save');
   if (saveBtn) saveBtn.disabled = true;
@@ -1354,7 +1451,12 @@ async function doSave() {
     _refreshDirtyState({ autoNormalizeSelects: false });
     showToast(tr('config.saveSuccess', null, '更改已保存'), 'success');
   } catch (e) {
-    showToast(tr('config.saveFailed', { message: e.message }, `保存更改失败: ${e.message}`), 'error');
+    const field = _resolveErrorField(e.param);
+    if (_showFieldError(field, e.message)) {
+      showToast(tr('config.saveFailedField', null, '保存失败，请检查标红的字段'), 'error');
+    } else {
+      showToast(tr('config.saveFailed', { message: e.message }, `保存更改失败: ${e.message}`), 'error');
+    }
   } finally {
     _saving = false;
     const dirty = Object.keys(_dirty).length > 0;
@@ -1373,6 +1475,7 @@ document.addEventListener('keydown', (event) => {
 function doReset() {
   if (!Object.keys(_dirty).length) return;
   _dirty = {};
+  _clearFieldErrors();
   renderAll();
   _refreshDirtyState({ autoNormalizeSelects: false });
   showToast(tr('config.resetSuccess', null, '未保存的更改已撤销'), 'info');

@@ -350,6 +350,8 @@
     "saving": "Saving changes...",
     "saveSuccess": "Changes saved",
     "saveFailed": "Failed to save changes: {message}",
+    "fieldError": "This field failed to save: {message}",
+    "saveFailedField": "Save failed. Check the highlighted field.",
     "resetSuccess": "Unsaved changes discarded",
     "disabledTip": {
       "appUrlRequired": "Configure the APP Base URL first"

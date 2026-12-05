@@ -350,6 +350,8 @@
     "saving": "正在保存更改…",
     "saveSuccess": "更改已保存",
     "saveFailed": "保存更改失败：{message}",
+    "fieldError": "此项保存失败：{message}",
+    "saveFailedField": "保存失败，请检查标红的字段",
     "resetSuccess": "未保存的更改已撤销",
     "disabledTip": {
       "appUrlRequired": "请先填写 APP 访问地址"
