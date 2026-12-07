@@ -39,15 +39,32 @@
     .alias-setting input { width:64px; height:30px; padding:0 8px; border:1px solid #e2dbcf; border-radius:9px; background:#fff; color:#111; font:inherit; text-align:right; box-sizing:border-box }
     .alias-setting input:focus { border-color:#111; outline:none; box-shadow:0 0 0 3px rgba(17,17,17,.06) }
     .alias-setting-hint { color:#9a8f81; font-size:11px }
-    .ordered-list { display:flex; flex-wrap:wrap; gap:6px; min-height:28px; align-items:center }
-    .ordered-item { display:inline-flex; align-items:center; gap:6px; max-width:100%; min-height:28px; padding:0 6px 0 7px; border:1px solid #e9e2d7; border-radius:8px; background:#fff; color:#1c1814; font-size:11.5px; font-weight:700; box-shadow:0 1px 0 rgba(255,255,255,.9) }
-    .ordered-text { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-    .ordered-rank { display:inline-flex; align-items:center; justify-content:center; min-width:15px; height:15px; padding:0 3px; border-radius:4px; background:#f4efe6; color:#8a6a3a; font-size:9.5px; font-weight:800; font-variant-numeric:tabular-nums }
-    .ordered-item button { flex:0 0 auto; width:17px; height:17px; padding:0; border:0; border-radius:6px; background:transparent; color:#a29484; cursor:pointer; line-height:15px; font-weight:800; font-size:11px }
-    .ordered-item button:disabled { opacity:.25; cursor:default }
-    .ordered-item button:hover:not(:disabled) { background:#171411; color:#fff; -webkit-text-fill-color:#fff }
-    .ordered-move { display:inline-flex; align-items:center; gap:1px }
-    .ordered-move-btn { font-size:9px !important; line-height:13px !important }
+    .priority-list { display:grid; gap:6px; min-height:34px; align-content:start }
+    .priority-row { display:flex; align-items:center; gap:8px; min-height:38px; padding:6px 7px 6px 6px; border:1px solid #e9e2d7; border-radius:10px; background:#fff; cursor:grab; transition:border-color .15s ease, box-shadow .15s ease, background .15s ease }
+    .priority-row:hover { border-color:#d3c8b8; box-shadow:0 1px 0 rgba(255,255,255,.85) }
+    .priority-row:active { cursor:grabbing }
+    .priority-row.is-dragging { opacity:.4 }
+    .priority-row.is-drop-target { border-color:#171411; box-shadow:0 0 0 3px rgba(23,20,17,.09) }
+    .priority-row.is-unavailable { border-color:#f0dcc4; background:#fffbf4 }
+    .priority-handle { flex:0 0 auto; width:8px; height:15px; color:#c3b6a4; background-image:radial-gradient(currentColor 1.4px, transparent 1.5px); background-size:4px 5px; background-position:0 0; background-repeat:repeat; -webkit-user-select:none; user-select:none }
+    .priority-row:hover .priority-handle { color:#8d8172 }
+    .priority-rank { flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; border-radius:7px; background:#f4efe6; color:#8a6a3a; font-size:11px; font-weight:850; font-variant-numeric:tabular-nums }
+    .priority-row.is-head .priority-rank { background:#171411; color:#fff; -webkit-text-fill-color:#fff }
+    .priority-body { flex:1 1 auto; min-width:0; display:flex; flex-wrap:wrap; align-items:center; gap:6px }
+    .priority-name { flex:0 1 auto; min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#1c1814; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:12px; font-weight:750 }
+    .priority-tags { display:inline-flex; flex-wrap:wrap; align-items:center; gap:4px; min-width:0 }
+    .priority-tag { display:inline-flex; align-items:center; height:18px; padding:0 7px; border-radius:999px; background:#f5f0e7; color:#7a7062; font-size:10px; font-weight:750; white-space:nowrap }
+    .priority-tag.is-warn { background:#fff0df; color:#a45b13 }
+    .priority-tag.is-danger { background:#ffe6e0; color:#b23b2a }
+    .priority-actions { flex:0 0 auto; display:inline-flex; align-items:center; gap:4px }
+    .priority-btn { width:26px; height:26px; padding:0; border:1px solid #e4ddd2; border-radius:8px; background:#fff; color:#5c5348; font-size:12px; font-weight:800; line-height:1; cursor:pointer }
+    .priority-btn:hover:not(:disabled) { border-color:#171411; background:#171411; color:#fff; -webkit-text-fill-color:#fff }
+    .priority-btn.is-remove:hover:not(:disabled) { border-color:#b23b2a; background:#b23b2a }
+    .priority-btn:focus-visible { outline:none; border-color:#171411; box-shadow:0 0 0 3px rgba(23,20,17,.12) }
+    .priority-btn:disabled { opacity:.28; cursor:default }
+    .priority-empty { display:flex; align-items:center; justify-content:center; min-height:38px; border:1px dashed #e6ddcf; border-radius:10px; color:#9a8f81; font-size:11.5px }
+    .priority-hint { color:#9a8f81; font-size:10.5px; line-height:1.4 }
+    .priority-warn { color:#a45b13; font-size:10.5px; line-height:1.4 }
     .status { display:inline-flex; align-items:center; height:28px; padding:0 10px; border:1px solid #eee7dc; border-radius:999px; background:#fffdf9; font-size:12px; color:#766d60; white-space:nowrap }
     .btn-line { height:36px; padding:0 13px; border:1px solid #d8d2c7; border-radius:11px; background:#fff; color:#222; font-weight:700; box-shadow:0 1px 0 rgba(255,255,255,.8) }
     .btn-line:hover { border-color:#111; background:#fffdf8 }
@@ -75,6 +92,7 @@
     .models-modal-pool { display:inline-flex; align-items:center; height:24px; padding:0 8px; border-radius:999px; background:#f6f0e7; color:#5c5348; font-size:11px; font-weight:750 }
     .models-modal-flags { display:flex; flex-wrap:wrap; gap:4px }
     .model-flag { display:inline-flex; align-items:center; height:22px; padding:0 7px; border-radius:999px; background:#f2ede4; color:#6b6256; font-size:11px; font-weight:700 }
+    .model-flag.is-warn { background:#fff0df; color:#a45b13 }
     .models-modal-degradation { display:inline-flex; align-items:center; min-height:24px; padding:3px 8px; border-radius:999px; background:#f2ede4; color:#6b6256; font-size:11px; font-weight:750; line-height:1.25 }
     .models-modal-degradation.is-cooling { background:#fff0df; color:#a45b13 }
     .models-modal-degradation.is-probe { background:#eee8ff; color:#6545a8 }
@@ -182,6 +200,7 @@ const DEFAULT_ALIASES = {
 };
 let adminAuthKey = '';
 let allModels = [];
+let disabledModels = new Set();
 let savedAliases = {};
 let draftAliases = {};
 
@@ -450,12 +469,15 @@ function degradationStatus(item) {
 }
 
 function renderModelRow(item) {
+  const unsupported = item.supported_in_api === false
+    ? `<span class="model-flag is-warn" title="${esc(item.availability_note || '该模型在当前版本没有可用的本地网关')}">不支持 API</span>`
+    : '';
   return `
     <div class="models-modal-row">
       <span class="models-modal-id" title="${esc(item.id)}">${esc(item.id)}</span>
       <span class="models-modal-name-cell" title="${esc(item.name || '')}">${esc(item.name || '—')}</span>
       <span><span class="models-modal-pool">${esc(item.pool)}</span></span>
-      <span class="models-modal-flags">${modelFlags(item)}</span>
+      <span class="models-modal-flags">${modelFlags(item)}${unsupported}</span>
       <span>${degradationStatus(item)}</span>
     </div>`;
 }
@@ -572,10 +594,57 @@ function renderStrategySwitch(aliasName) {
   return `<span class="strategy-switch"><button type="button" class="strategy-btn ${active === 'priority' ? 'is-active' : ''}" onclick="setPoolStrategy('${esc(aliasName)}','priority')">优先</button><button type="button" class="strategy-btn ${active === 'round_robin' ? 'is-active' : ''}" onclick="setPoolStrategy('${esc(aliasName)}','round_robin')">轮询</button></span>`;
 }
 
-function renderCandidateChip(aliasName, poolName, modelId, index, total) {
-  const upDisabled = index <= 0 ? ' disabled' : '';
-  const downDisabled = index >= total - 1 ? ' disabled' : '';
-  return `<span class="ordered-item"><span class="ordered-rank">${index + 1}</span><span class="ordered-text">${esc(modelId)}</span><span class="ordered-move"><button type="button" class="ordered-move-btn" aria-label="上移 ${esc(modelId)}"${upDisabled} onclick="moveCandidate('${esc(aliasName)}','${esc(poolName)}','${esc(modelId)}',-1)">↑</button><button type="button" class="ordered-move-btn" aria-label="下移 ${esc(modelId)}"${downDisabled} onclick="moveCandidate('${esc(aliasName)}','${esc(poolName)}','${esc(modelId)}',1)">↓</button></span><button type="button" aria-label="移除 ${esc(modelId)}" onclick="removeCandidate('${esc(aliasName)}','${esc(poolName)}','${esc(modelId)}')">×</button></span>`;
+function modelMeta(modelId) {
+  const model = allModels.find((item) => item.id === modelId) || null;
+  const disabled = disabledModels.has(modelId);
+  return {
+    model,
+    disabled,
+    unavailable: !model || disabled || model.supported_in_api === false,
+  };
+}
+
+function priorityTags(modelId) {
+  const { model, disabled } = modelMeta(modelId);
+  if (!model) return '<span class="priority-tag is-warn">未知模型</span>';
+  const tags = [`<span class="priority-tag">${esc(model.pool)}</span>`];
+  if (model.chat) tags.push('<span class="priority-tag">chat</span>');
+  if (model.console) tags.push('<span class="priority-tag">console</span>');
+  if (model.image) tags.push('<span class="priority-tag">image</span>');
+  if (model.image_edit) tags.push('<span class="priority-tag">edit</span>');
+  if (model.video) tags.push('<span class="priority-tag">video</span>');
+  if (disabled) {
+    tags.push('<span class="priority-tag is-danger">已禁用</span>');
+  } else if (model.supported_in_api === false) {
+    tags.push(`<span class="priority-tag is-warn" title="${esc(model.availability_note || '该模型在当前版本没有可用的本地网关，无法参与路由')}">不支持 API</span>`);
+  }
+  return tags.join('');
+}
+
+function renderPriorityRow(aliasName, poolName, modelId, index, total) {
+  const { unavailable } = modelMeta(modelId);
+  const classes = ['priority-row'];
+  if (index === 0) classes.push('is-head');
+  if (unavailable) classes.push('is-unavailable');
+  return `<div class="${classes.join(' ')}" draggable="true" data-priority-row data-alias="${esc(aliasName)}" data-pool="${esc(poolName)}" data-model="${esc(modelId)}" data-index="${index}">
+    <span class="priority-handle" aria-hidden="true"></span>
+    <span class="priority-rank">${index + 1}</span>
+    <span class="priority-body"><span class="priority-name" title="${esc(modelId)}">${esc(modelId)}</span><span class="priority-tags">${priorityTags(modelId)}</span></span>
+    <span class="priority-actions">
+      <button class="priority-btn" type="button" title="上移一位" aria-label="上移 ${esc(modelId)}" data-move="up"${index <= 0 ? ' disabled' : ''}>↑</button>
+      <button class="priority-btn" type="button" title="下移一位" aria-label="下移 ${esc(modelId)}" data-move="down"${index >= total - 1 ? ' disabled' : ''}>↓</button>
+      <button class="priority-btn is-remove" type="button" title="从池中移除" aria-label="移除 ${esc(modelId)}" data-remove>×</button>
+    </span>
+  </div>`;
+}
+
+function moveCandidateToIndex(aliasName, poolName, fromIndex, toIndex) {
+  const list = draftAliases[aliasName]?.[poolName];
+  if (!Array.isArray(list) || fromIndex === toIndex) return;
+  if (fromIndex < 0 || fromIndex >= list.length) return;
+  const [moved] = list.splice(fromIndex, 1);
+  list.splice(Math.max(0, Math.min(toIndex, list.length)), 0, moved);
+  render();
 }
 
 function renderPool(aliasName, poolName, label) {
@@ -583,16 +652,22 @@ function renderPool(aliasName, poolName, label) {
   const selected = pool[poolName] || [];
   const selectedSet = new Set([...pool.stable, ...pool.degraded]);
   const selectedHtml = selected.length
-    ? selected.map((modelId, index) => renderCandidateChip(aliasName, poolName, modelId, index, selected.length)).join('')
-    : '<span class="muted">未配置模型</span>';
+    ? selected.map((modelId, index) => renderPriorityRow(aliasName, poolName, modelId, index, selected.length)).join('')
+    : '<div class="priority-empty">还没有模型，从下方选择后加入</div>';
+  const unavailable = selected.filter((modelId) => modelMeta(modelId).unavailable).length;
+  const hint = poolName === 'stable'
+    ? '从上到下依次优先：第 1 条是首选，只有它不可用（限流/失败）时才顺延到下一条'
+    : '主流量不经过这里，只有稳定池没有可用模型、或按比例探测时才会用到';
   const options = allModels
     .filter((item) => !selectedSet.has(item.id))
-    .map((item) => `<option value="${esc(item.id)}">${esc(item.id)} · ${esc(modelLabel(item))}</option>`)
+    .map((item) => `<option value="${esc(item.id)}">${esc(item.id)} · ${esc(modelLabel(item))}${item.supported_in_api === false ? ' · 不支持 API' : ''}</option>`)
     .join('');
   return `
     <div class="pool-block ${poolName === 'degraded' ? 'is-degraded' : ''}">
       <div class="pool-head"><span class="pool-name">${label}</span><span class="pool-head-right"><span class="pool-hint">${poolHint(aliasName, poolName)}</span>${poolName === 'stable' ? renderStrategySwitch(aliasName) : ''}</span></div>
-      <div class="ordered-list">${selectedHtml}</div>
+      <div class="priority-hint">${hint}</div>
+      <div class="priority-list">${selectedHtml}</div>
+      ${unavailable ? `<div class="priority-warn">有 ${unavailable} 个模型当前不参与路由（已禁用或本版本不支持 API），会被自动跳过。</div>` : ''}
       <div class="model-actions">
         <select id="select-${esc(aliasName)}-${esc(poolName)}">
           <option value="">选择真实模型</option>
@@ -629,6 +704,7 @@ async function loadMapping() {
   setStatus('加载中…');
   const payload = await apiFetch('/model-mapping');
   allModels = payload?.data?.models || [];
+  disabledModels = new Set(payload?.data?.disabled || []);
   savedAliases = normalizeAliases(payload?.data?.aliases);
   draftAliases = normalizeAliases(savedAliases);
   render();
@@ -661,6 +737,85 @@ async function restoreMapping() {
   draftAliases = normalizeAliases(aliases);
   render();
   window.showToast?.('模型映射已恢复默认', 'success');
+}
+
+function bindMappingEvents() {
+  const form = document.getElementById('mapping-form');
+  let dragState = null;
+
+  const clearDropTargets = () => {
+    form.querySelectorAll('.is-drop-target').forEach((row) => row.classList.remove('is-drop-target'));
+  };
+  const clearDragging = () => {
+    form.querySelectorAll('.is-dragging').forEach((row) => row.classList.remove('is-dragging'));
+  };
+  const rowFrom = (event) => event.target.closest('[data-priority-row]');
+
+  form.addEventListener('click', (event) => {
+    const row = rowFrom(event);
+    if (!row) return;
+    const { alias, pool, model } = row.dataset;
+    if (event.target.closest('[data-move="up"]')) {
+      moveCandidate(alias, pool, model, -1);
+      return;
+    }
+    if (event.target.closest('[data-move="down"]')) {
+      moveCandidate(alias, pool, model, 1);
+      return;
+    }
+    if (event.target.closest('[data-remove]')) removeCandidate(alias, pool, model);
+  });
+
+  form.addEventListener('dragstart', (event) => {
+    const row = rowFrom(event);
+    if (!row) return;
+    dragState = {
+      alias: row.dataset.alias,
+      pool: row.dataset.pool,
+      index: Number(row.dataset.index),
+    };
+    event.dataTransfer.effectAllowed = 'move';
+    try {
+      event.dataTransfer.setData('text/plain', JSON.stringify(dragState));
+    } catch {
+      // Some embedded browsers reject setData; the closure keeps the state.
+    }
+    row.classList.add('is-dragging');
+  });
+
+  form.addEventListener('dragover', (event) => {
+    const row = rowFrom(event);
+    if (!row || !dragState) return;
+    if (row.dataset.alias !== dragState.alias || row.dataset.pool !== dragState.pool) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    if (!row.classList.contains('is-drop-target')) {
+      clearDropTargets();
+      row.classList.add('is-drop-target');
+    }
+  });
+
+  form.addEventListener('dragleave', (event) => {
+    const row = rowFrom(event);
+    if (row) row.classList.remove('is-drop-target');
+  });
+
+  form.addEventListener('drop', (event) => {
+    const row = rowFrom(event);
+    if (!row || !dragState) return;
+    event.preventDefault();
+    const { alias, pool, index } = dragState;
+    dragState = null;
+    clearDropTargets();
+    if (row.dataset.alias !== alias || row.dataset.pool !== pool) return;
+    moveCandidateToIndex(alias, pool, index, Number(row.dataset.index));
+  });
+
+  form.addEventListener('dragend', () => {
+    dragState = null;
+    clearDropTargets();
+    clearDragging();
+  });
 }
 
 function waitI18n() {
@@ -707,6 +862,7 @@ function waitI18n() {
     if (event.key === 'Escape') closeModelsModal();
     if (event.key === 'Escape') closeFreeCheckModal();
   });
+  bindMappingEvents();
   try {
     await loadMapping();
   } catch (error) {

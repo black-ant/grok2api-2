@@ -523,6 +523,8 @@ async def get_model_mapping():
             "image_edit": spec.is_image_edit(),
             "video": spec.is_video(),
             "chat": spec.is_chat(),
+            "supported_in_api": bool(spec.supported_in_api),
+            "availability_note": spec.availability_note,
             "degradation": degradation.get(spec.model_name, {"status": "normal"}),
         }
         for spec in model_registry.list_enabled()

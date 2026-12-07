@@ -32,6 +32,13 @@ class ModelMappingPageTests(unittest.TestCase):
         self.assertIn("moveCandidate(", html)
         self.assertIn("strategy-switch", html)
         self.assertIn("按顺序优先", html)
+        self.assertIn("data-priority-row", html)
+        self.assertIn('draggable="true"', html)
+        self.assertIn("moveCandidateToIndex(", html)
+        self.assertIn("bindMappingEvents(", html)
+        self.assertIn("'dragstart'", html)
+        self.assertIn("priority-rank", html)
+        self.assertIn("不支持 API", html)
         self.assertNotIn("id=\"clear-btn\"", html)
         self.assertNotIn("<table", html.lower())
 
