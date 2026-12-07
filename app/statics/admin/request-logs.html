@@ -262,7 +262,7 @@ function renderRouteDetail(item) {
   const resolved = routing.resolved_model || routing.model || '—';
   const header = `<div class="log-routing-title">请求模型 ${esc(requested)} · 实际模型 ${esc(resolved)} · 下游 ${esc(routing.downstream_status || item.status_code || '—')}</div>`;
   const rows = attempts.length
-    ? attempts.map((attempt) => `<div class="log-attempt"><span>#${esc(attempt.sequence)}</span><span>${esc(attempt.model)}</span><span>${esc(attempt.route)}</span><span>${esc(attempt.account_pool || '—')}</span><span>上游 ${esc(attempt.upstream_status || '—')}</span><span>${esc(attempt.outcome || '—')}</span>${attempt.reason ? `<span>${esc(attempt.reason)}</span>` : ''}</div>`).join('')
+    ? attempts.map((attempt) => `<div class="log-attempt"><span>#${esc(attempt.sequence)}</span><span>${esc(attempt.model)}</span>${attempt.model_pool ? `<span>${esc(attempt.model_pool === 'degraded' ? '降级池' : '稳定池')}</span>` : ''}<span>${esc(attempt.route)}</span><span>${esc(attempt.account_pool || '—')}</span><span>上游 ${esc(attempt.upstream_status || '—')}</span><span>${esc(attempt.outcome || '—')}</span>${attempt.reason ? `<span>${esc(attempt.reason)}</span>` : ''}</div>`).join('')
     : '<div class="log-attempt">暂无上游尝试记录</div>';
   return `${header}${rows}`;
 }

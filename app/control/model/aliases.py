@@ -505,6 +505,27 @@ def _promote_expired_models(
         reset_model_penalty(model_name)
 
 
+def _restore_cooled_models(
+    config: ModelPoolConfig,
+    runtime: _AliasRuntime,
+    *,
+    blocked: frozenset[str] | set[str],
+) -> None:
+    """Return a demoted stable model to its configured spot once cooling ends.
+
+    ``blocked`` already keeps a cooling model out of rotation, so the pool
+    demotion must not outlive the cooldown.  Leaving it in the degraded pool
+    means ``priority`` never tests the head candidate again until the 5% probe
+    happens to land on it or ``auto_promote_after_sec`` (8 h by default)
+    elapses, so one rate limit can pin all traffic to the last healthy model.
+    """
+
+    for model_name in tuple(runtime.demoted):
+        if model_name in blocked or model_name not in config.stable:
+            continue
+        _promote_runtime_model(runtime, config, model_name, reason="cooldown")
+
+
 def _select_virtual_candidate(
     alias_name: str,
     config: ModelPoolConfig,
@@ -517,6 +538,7 @@ def _select_virtual_candidate(
     with _ROUTING_LOCK:
         runtime = _runtime_for(alias_name, config)
         _promote_expired_models(config, runtime)
+        _restore_cooled_models(config, runtime, blocked=blocked)
         stable, degraded = _effective_pools(config, runtime)
         stable_weight, degraded_weight = _routing_weights(config)
         total_weight = stable_weight + degraded_weight
@@ -784,12 +806,13 @@ def routing_snapshot() -> dict[str, Any]:
 
     configs = alias_configs()
     aliases: list[dict[str, Any]] = []
-    from .cooldown import model_penalty_level
+    from .cooldown import blocked_models, model_penalty_level
 
     with _ROUTING_LOCK:
         for alias_name, config in configs.items():
             runtime = _runtime_for(alias_name, config)
             _promote_expired_models(config, runtime)
+            _restore_cooled_models(config, runtime, blocked=blocked_models())
             stable, degraded = _effective_pools(config, runtime)
             total = runtime.selection_count
             ratio_total = config.stable_ratio + config.degraded_ratio

@@ -3,6 +3,7 @@ import unittest
 from unittest.mock import patch
 
 from app.control.model import aliases
+from app.control.model import cooldown
 from app.control.model.cooldown import mark_model_success, mark_rate_limited, reset_rate_limits
 from app.control.model import registry
 
@@ -409,7 +410,7 @@ class ModelAliasesTests(unittest.TestCase):
             }
         }
         with patch.object(aliases, "get_config", return_value=config):
-            mark_rate_limited("grok-4.3-console", 0)
+            mark_rate_limited("grok-4.3-console", 60)
             probe = aliases.resolve("FREE")
             self.assertEqual(probe.pool, "degraded")
 
@@ -418,6 +419,34 @@ class ModelAliasesTests(unittest.TestCase):
 
         self.assertEqual(restored.model, "grok-4.3-console")
         self.assertEqual(restored.pool, "stable")
+
+    def test_priority_returns_to_the_head_after_the_cooldown_expires(self):
+        config = {
+            "FREE": {
+                "stable": ["grok-4.3-console", "grok-4.3-low", "grok-4.3-medium"],
+                "degraded": [],
+            }
+        }
+        clock = [0.0]
+        with (
+            patch.object(aliases, "get_config", return_value=config),
+            patch.object(aliases, "monotonic", side_effect=lambda: clock[0]),
+            patch.object(cooldown, "monotonic", side_effect=lambda: clock[0]),
+        ):
+            head = aliases.resolve("FREE")
+            self.assertEqual(head.model, "grok-4.3-console")
+
+            mark_rate_limited("grok-4.3-console", 60)
+            while_cooling = aliases.resolve("FREE")
+            self.assertEqual(while_cooling.model, "grok-4.3-low")
+
+            clock[0] = 61.0
+            recovered = aliases.resolve("FREE")
+            snapshot = aliases.routing_snapshot()
+
+        self.assertEqual(recovered.model, "grok-4.3-console")
+        self.assertEqual(recovered.pool, "stable")
+        self.assertEqual(snapshot["aliases"][0]["effective"]["degraded"], [])
 
     def test_routing_snapshot_ignores_non_advancing_resolution(self):
         config = {
