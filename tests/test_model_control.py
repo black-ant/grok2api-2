@@ -43,6 +43,40 @@ class _FakeConfig:
         return list(node) if isinstance(node, list) else list(default or [])
 
 
+class RegistryAccessTierTests(unittest.TestCase):
+    def test_access_tier_matches_pool_support(self) -> None:
+        cases = {
+            "grok-chat-fast": "free",
+            "grok-4.20-fast": "free",
+            "grok-4.3-console": "free",
+            "grok-imagine-image-lite": "free",
+            "grok-chat-auto": "super",
+            "grok-chat-heavy": "heavy",
+            "grok-imagine-image-edit": "super",
+            "grok-4.7": "unavailable",
+            "grok-composer-2.5-fast": "unavailable",
+        }
+        for name, expected in cases.items():
+            with self.subTest(model=name):
+                spec = registry.get(name)
+                self.assertIsNotNone(spec)
+                self.assertEqual(registry.access_tier(spec), expected)
+
+    def test_access_note_matches_tier(self) -> None:
+        self.assertEqual(
+            registry.access_note(registry.get("grok-chat-fast")),
+            "免费账号可用",
+        )
+        self.assertEqual(
+            registry.access_note(registry.get("grok-chat-auto")),
+            "需要 Super 订阅账号",
+        )
+        self.assertEqual(
+            registry.access_note(registry.get("grok-4.7")),
+            "无本地网关或当前版本不支持",
+        )
+
+
 class RegistryDisableTests(unittest.TestCase):
     def test_disabled_models_disappear_from_registry_lists(self) -> None:
         disabled = ["grok-4.3-console"]

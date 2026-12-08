@@ -193,8 +193,49 @@ def list_by_capability(cap: Capability) -> list[ModelSpec]:
     ]
 
 
+_ACCESS_BY_POOL: tuple[tuple[str, int], ...] = (
+    ("basic", 0),
+    ("super", 1),
+    ("heavy", 2),
+)
+
+ACCESS_NOTES: dict[str, str] = {
+    "free": "免费账号可用",
+    "super": "需要 Super 订阅账号",
+    "heavy": "需要 Heavy 订阅账号",
+    "unavailable": "无本地网关或当前版本不支持",
+}
+
+
+def access_tier(spec: ModelSpec) -> str:
+    """Return the lowest account tier that can actually serve *spec*.
+
+    ``free`` means a basic-only account can route it. ``super``/``heavy`` mean
+    the model needs a subscription pool, and ``unavailable`` means no local
+    gateway exists (catalog-only).
+    """
+    if not spec.supported_in_api or not spec.enabled:
+        return "unavailable"
+
+    from app.control.account.quota_defaults import supports_mode
+
+    candidates = spec.pool_candidates()
+    mode_id = int(spec.mode_id)
+    for pool_name, pool_id in _ACCESS_BY_POOL:
+        if pool_id in candidates and supports_mode(pool_name, mode_id):
+            return "free" if pool_name == "basic" else pool_name
+    return "unavailable"
+
+
+def access_note(spec: ModelSpec) -> str:
+    return ACCESS_NOTES[access_tier(spec)]
+
+
 __all__ = [
+    "ACCESS_NOTES",
     "MODELS",
+    "access_note",
+    "access_tier",
     "disabled_models",
     "get",
     "is_disabled",

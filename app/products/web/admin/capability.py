@@ -153,6 +153,8 @@ def _model_payload(spec: "ModelSpec") -> dict[str, Any]:
         "kind": _model_kind(spec),
         "pool": spec.pool_name(),
         "mode_id": int(spec.mode_id),
+        "access": model_registry.access_tier(spec),
+        "access_note": model_registry.access_note(spec),
     }
 
 

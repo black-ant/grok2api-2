@@ -55,6 +55,8 @@
     .priority-tags { display:inline-flex; flex-wrap:wrap; align-items:center; gap:4px; min-width:0 }
     .priority-tag { display:inline-flex; align-items:center; height:18px; padding:0 7px; border-radius:999px; background:#f5f0e7; color:#7a7062; font-size:10px; font-weight:750; white-space:nowrap }
     .priority-tag.is-warn { background:#fff0df; color:#a45b13 }
+    .priority-tag.is-free { background:#dcfce7; color:#15803d }
+    .priority-tag.is-sub { background:#eee8ff; color:#6545a8 }
     .priority-tag.is-danger { background:#ffe6e0; color:#b23b2a }
     .priority-actions { flex:0 0 auto; display:inline-flex; align-items:center; gap:4px }
     .priority-btn { width:26px; height:26px; padding:0; border:1px solid #e4ddd2; border-radius:8px; background:#fff; color:#5c5348; font-size:12px; font-weight:800; line-height:1; cursor:pointer }
@@ -93,6 +95,9 @@
     .models-modal-flags { display:flex; flex-wrap:wrap; gap:4px }
     .model-flag { display:inline-flex; align-items:center; height:22px; padding:0 7px; border-radius:999px; background:#f2ede4; color:#6b6256; font-size:11px; font-weight:700 }
     .model-flag.is-warn { background:#fff0df; color:#a45b13 }
+    .model-flag.is-free { background:#dcfce7; color:#15803d }
+    .model-flag.is-sub { background:#eee8ff; color:#6545a8 }
+    .model-flag.is-danger { background:#ffe6e0; color:#b23b2a }
     .models-modal-degradation { display:inline-flex; align-items:center; min-height:24px; padding:3px 8px; border-radius:999px; background:#f2ede4; color:#6b6256; font-size:11px; font-weight:750; line-height:1.25 }
     .models-modal-degradation.is-cooling { background:#fff0df; color:#a45b13 }
     .models-modal-degradation.is-probe { background:#eee8ff; color:#6545a8 }
@@ -281,6 +286,23 @@ function modelLabel(item) {
   if (item.image_edit) flags.push('edit');
   if (item.video) flags.push('video');
   return `${item.pool}${flags.length ? ' · ' + flags.join(' · ') : ''}`;
+}
+
+const ACCESS_LABELS = {
+  free: '免费',
+  super: '订阅·Super',
+  heavy: '订阅·Heavy',
+  unavailable: '不可用',
+};
+
+function accessLabel(item) {
+  return ACCESS_LABELS[item?.access] || '';
+}
+
+function accessFlag(item) {
+  if (!item?.access) return '';
+  const cls = item.access === 'free' ? 'is-free' : item.access === 'unavailable' ? 'is-danger' : 'is-sub';
+  return `<span class="model-flag ${cls}" title="${esc(item.access_note || '')}">${esc(accessLabel(item))}</span>`;
 }
 
 function autoPromoteHours(pool) {
@@ -483,7 +505,7 @@ function renderModelRow(item) {
       <span class="models-modal-id" title="${esc(item.id)}">${esc(item.id)}</span>
       <span class="models-modal-name-cell" title="${esc(item.name || '')}">${esc(item.name || '—')}</span>
       <span><span class="models-modal-pool">${esc(item.pool)}</span></span>
-      <span class="models-modal-flags">${modelFlags(item)}${unsupported}</span>
+      <span class="models-modal-flags">${accessFlag(item)}${modelFlags(item)}${unsupported}</span>
       <span>${degradationStatus(item)}</span>
     </div>`;
 }
@@ -614,6 +636,11 @@ function priorityTags(modelId) {
   const { model, disabled } = modelMeta(modelId);
   if (!model) return '<span class="priority-tag is-warn">未知模型</span>';
   const tags = [`<span class="priority-tag">${esc(model.pool)}</span>`];
+  if (model.access === 'free') {
+    tags.push('<span class="priority-tag is-free">免费</span>');
+  } else if (model.access === 'super' || model.access === 'heavy') {
+    tags.push(`<span class="priority-tag is-sub">订阅·${model.access === 'heavy' ? 'Heavy' : 'Super'}</span>`);
+  }
   if (model.chat) tags.push('<span class="priority-tag">chat</span>');
   if (model.console) tags.push('<span class="priority-tag">console</span>');
   if (model.image) tags.push('<span class="priority-tag">image</span>');
@@ -666,7 +693,10 @@ function renderPool(aliasName, poolName, label) {
     : '主流量不经过这里，只有稳定池没有可用模型、或按比例探测时才会用到';
   const options = allModels
     .filter((item) => !selectedSet.has(item.id))
-    .map((item) => `<option value="${esc(item.id)}">${esc(item.id)} · ${esc(modelLabel(item))}${item.supported_in_api === false ? ' · 不支持 API' : ''}</option>`)
+    .map((item) => {
+      const access = accessLabel(item);
+      return `<option value="${esc(item.id)}">${esc(item.id)} · ${esc(modelLabel(item))}${access ? ` · ${esc(access)}` : ''}${item.supported_in_api === false ? ' · 不支持 API' : ''}</option>`;
+    })
     .join('');
   return `
     <div class="pool-block ${poolName === 'degraded' ? 'is-degraded' : ''}">

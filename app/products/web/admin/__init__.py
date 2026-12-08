@@ -525,6 +525,8 @@ async def get_model_mapping():
             "chat": spec.is_chat(),
             "supported_in_api": bool(spec.supported_in_api),
             "availability_note": spec.availability_note,
+            "access": model_registry.access_tier(spec),
+            "access_note": model_registry.access_note(spec),
             "degradation": degradation.get(spec.model_name, {"status": "normal"}),
         }
         for spec in model_registry.list_enabled()
