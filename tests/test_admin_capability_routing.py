@@ -5,8 +5,13 @@ from unittest.mock import AsyncMock, patch
 import orjson
 
 from app.control.model import registry as model_registry
-from app.platform.errors import UpstreamError
-from app.products.web.admin.capability import CapabilityScanRequest, scan_capabilities
+from app.platform.errors import UpstreamError, ValidationError
+from app.products.web.admin.capability import (
+    CapabilityScanRequest,
+    _probe_payload,
+    _scan_models,
+    scan_capabilities,
+)
 
 
 class _Repo:
@@ -15,6 +20,36 @@ class _Repo:
 
 
 class AdminCapabilityRoutingTests(unittest.IsolatedAsyncioTestCase):
+    def test_scan_models_excludes_catalog_only_models(self):
+        model_ids = {spec.model_name for spec in _scan_models()}
+        self.assertNotIn("grok-4.7", model_ids)
+        self.assertNotIn("grok-composer-2.5-fast", model_ids)
+        self.assertIn("grok-chat-fast", model_ids)
+
+    async def test_scan_rejects_catalog_only_model_with_reason(self):
+        with self.assertRaises(ValidationError) as ctx:
+            await scan_capabilities(
+                CapabilityScanRequest(model="grok-4.7", selection_mode="routing"),
+                repo=_Repo(),
+            )
+
+        self.assertEqual(ctx.exception.code, "model_not_supported_in_api")
+        self.assertIn("catalog-only", ctx.exception.message)
+        self.assertIn("Build OAuth", ctx.exception.message)
+
+    def test_probe_payload_reports_web_mode_instead_of_model_name(self):
+        chat_spec = model_registry.get("grok-chat-fast")
+        web_probe = _probe_payload(chat_spec, "grok-4.7", 1)
+        self.assertEqual(web_probe["transport"], "web")
+        self.assertIsNone(web_probe["sent_model"])
+        self.assertEqual(web_probe["sent_mode"], "fast")
+        self.assertIn("不接收模型名", web_probe["note"])
+
+        console_spec = model_registry.get("grok-4.3-console")
+        console_probe = _probe_payload(console_spec, "grok-4.3-console", 5)
+        self.assertEqual(console_probe["transport"], "console")
+        self.assertEqual(console_probe["sent_model"], "grok-4.3-console")
+
     async def test_routing_scan_uses_reserved_account_and_feedback(self):
         spec = model_registry.get("grok-4.20-0309-console")
         self.assertIsNotNone(spec)
@@ -76,6 +111,8 @@ class AdminCapabilityRoutingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(body["results"][0]["account_pool"], "basic")
         self.assertEqual(body["results"][0]["token_tail"], "oken")
         self.assertEqual(body["results"][0]["status"], "available")
+        self.assertEqual(body["results"][0]["probe"]["transport"], "console")
+        self.assertEqual(body["results"][0]["probe"]["sent_model"], spec.model_name)
 
     async def test_routing_scan_records_rate_limit_feedback(self):
         spec = model_registry.get("grok-4.20-0309-console")

@@ -17,6 +17,7 @@
     .field { display:grid; gap:6px; min-width:0 }
     .field label { font-size:12px; font-weight:800; color:#222 }
     .field select { width:100%; height:40px; padding:0 10px; border:1px solid #d8d2c7; border-radius:10px; background:#fff; color:#111; font:inherit; box-sizing:border-box }
+    .field-hint { font-size:11.5px; line-height:1.45; color:#7a7062 }
     .key-picker { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; align-items:center }
     .key-display { min-height:40px; display:flex; align-items:center; gap:10px; padding:8px 10px; border:1px solid #d8d2c7; border-radius:10px; background:#fff; box-sizing:border-box; min-width:0; overflow:hidden }
     .key-email { min-width:0; font-size:13px; font-weight:800; color:#111; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
@@ -140,6 +141,7 @@
         <select id="model-select" required disabled>
           <option value="">加载中…</option>
         </select>
+        <div class="field-hint">Web 模型按 modeId 探测（grok.com 网关不接收模型名）；Console 模型按模型名探测。</div>
       </div>
 
       <div class="cap-actions">
@@ -174,6 +176,10 @@
           <div class="scan-result-label">状态</div>
           <div class="scan-result-value" id="scan-result-status">—</div>
         </div>
+      </div>
+      <div class="scan-result-block">
+        <div class="scan-result-label">实际发送</div>
+        <div class="scan-result-text" id="scan-result-probe">—</div>
       </div>
       <div class="scan-result-block">
         <div class="scan-result-label">问题</div>
@@ -358,6 +364,19 @@ function resultMessage(item) {
   return parts.join(' · ') || '—';
 }
 
+function probeShort(item) {
+  const probe = item && item.probe;
+  if (!probe) return '';
+  if (probe.transport === 'console') return `模型名 ${probe.sent_model || '—'}`;
+  return `modeId ${probe.sent_mode || '—'}`;
+}
+
+function probeText(item) {
+  const probe = item && item.probe;
+  if (!probe) return '—';
+  return probe.note || probeShort(item);
+}
+
 function renderScanResult(report) {
   const card = document.getElementById('scan-result-card');
   if (!card) return;
@@ -390,6 +409,7 @@ function renderScanResult(report) {
   document.getElementById('scan-result-duration').textContent = `${item.duration_ms || report.duration_ms || 0} ms`;
   document.getElementById('scan-result-status').textContent = total > 1 ? `${summary.available || 0}/${total} 通过` : statusLabel(item.status);
   document.getElementById('scan-result-question').textContent = report.question || item.question || '—';
+  document.getElementById('scan-result-probe').textContent = probeText(item);
   document.getElementById('scan-result-body').textContent = resultMessage(item);
 }
 
@@ -614,6 +634,7 @@ function renderBatchResults() {
     const routeMeta = item.selection_mode === 'routing'
       ? `实际发送池 · ${item.account_pool || '无可用 Key'}${item.token_tail ? ` · Key …${item.token_tail}` : ''}`
       : `指定 Key${item.token_tail ? ` · Key …${item.token_tail}` : ''}`;
+    const probeMeta = probeShort(item);
     const freeAdded = aliasHasModel('FREE', item.id);
     const superAdded = aliasHasModel('SUPER', item.id);
     const freePending = aliasAddPending('FREE', item.id);
@@ -622,7 +643,7 @@ function renderBatchResults() {
       <tr class="${status === 'available' ? 'is-pass' : 'is-fail'}">
         <td>
           <div class="result-model" title="${esc(item.id)}">${esc(modelName)}${item.token_tail ? ` · ${esc(item.token_tail)}` : ''}</div>
-          <div class="result-meta">${esc(item.id)} · ${esc(kind)} · ${esc(pool)} · ${esc(routeMeta)}</div>
+          <div class="result-meta">${esc(item.id)} · ${esc(kind)} · ${esc(pool)} · ${esc(routeMeta)}${probeMeta ? ` · ${esc(probeMeta)}` : ''}</div>
         </td>
         <td><span class="${batchPillClass(status)}">${esc(batchStatusLabel(status))}</span></td>
         <td>${esc(batchResultText(item))}</td>

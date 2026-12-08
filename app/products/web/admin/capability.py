@@ -160,8 +160,33 @@ def _scan_models() -> list["ModelSpec"]:
     return [
         spec
         for spec in model_registry.list_enabled()
-        if spec.is_chat() or spec.is_console_chat()
+        if (spec.is_chat() or spec.is_console_chat()) and spec.supported_in_api
     ]
+
+
+def _probe_payload(spec: "ModelSpec", model_id: str, mode_id: int) -> dict[str, Any]:
+    """Describe what the probe actually sends upstream.
+
+    The grok.com web gateway has no model-name field, so web models are probed
+    by ``modeId`` only; console models are probed by model name.
+    """
+    if spec.is_console_chat():
+        return {
+            "transport": "console",
+            "sent_model": model_id,
+            "sent_mode": None,
+            "note": f"console.x.ai 按模型名 {model_id} 探测",
+        }
+    try:
+        mode = ModeId(int(mode_id)).to_api_str()
+    except ValueError:
+        mode = str(mode_id)
+    return {
+        "transport": "web",
+        "sent_model": None,
+        "sent_mode": mode,
+        "note": f"grok.com Web 网关不接收模型名，只发送 modeId={mode}",
+    }
 
 
 async def _list_accounts(repo: "AccountRepository") -> list["AccountRecord"]:
@@ -329,6 +354,14 @@ async def scan_capabilities(
     model_id = req.model.strip()
     spec = model_by_id.get(model_id)
     if spec is None:
+        catalog_only = model_registry.get(model_id)
+        if catalog_only is not None and not catalog_only.supported_in_api:
+            raise ValidationError(
+                f"Model {model_id!r} is catalog-only and cannot be scanned: "
+                f"{catalog_only.availability_note or 'no local gateway is available'}",
+                param="model",
+                code="model_not_supported_in_api",
+            )
         raise ValidationError(
             f"Unsupported scan model: {model_id}",
             param="model",
@@ -373,6 +406,7 @@ async def scan_capabilities(
         "selection_strategy": current_strategy(),
         "selected_mode_id": selected_mode_id,
         "account_pool": selected_account_pool,
+        "probe": _probe_payload(spec, model_id, selected_mode_id),
     }
     if selected_token:
         base.update(

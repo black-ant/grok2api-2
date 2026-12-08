@@ -129,6 +129,13 @@ function fmtTime(value) {
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
 }
 
+function probeShort(item) {
+  const probe = item && item.probe;
+  if (!probe) return '';
+  if (probe.transport === 'console') return `模型名 ${probe.sent_model || '—'}`;
+  return `modeId ${probe.sent_mode || '—'}`;
+}
+
 function statusLabel(status) {
   const labels = {
     available: '可用',
@@ -183,7 +190,7 @@ function renderReport() {
   document.getElementById('report-meta').textContent = `${fmtTime(report.started_at)} · ${report.duration_ms || 0} ms`;
   document.getElementById('result-body').innerHTML = report.results.map((item) => `
     <tr>
-      <td><div>${esc(item.name || item.id)}${item.token_tail ? ` · ${esc(item.token_tail)}` : ''}</div><div class="mono muted">${esc(item.id)} · ${esc(item.selection_mode === 'routing' ? `实际发送池 · ${item.account_pool || '无可用 Key'}` : '指定 Key')}</div></td>
+      <td><div>${esc(item.name || item.id)}${item.token_tail ? ` · ${esc(item.token_tail)}` : ''}</div><div class="mono muted">${esc(item.id)} · ${esc(item.selection_mode === 'routing' ? `实际发送池 · ${item.account_pool || '无可用 Key'}` : '指定 Key')}${probeShort(item) ? ` · ${esc(probeShort(item))}` : ''}</div></td>
       <td>${esc(item.kind || 'chat')}</td>
       <td><span class="status-pill status-${esc(item.status || 'unknown')}">${esc(statusLabel(item.status))}</span></td>
       <td class="mono">${esc(item.http_status ?? '—')}</td>

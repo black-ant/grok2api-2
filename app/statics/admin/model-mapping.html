@@ -326,6 +326,7 @@ function freeCheckModels() {
       if (seen.has(modelId)) return;
       seen.add(modelId);
       const model = allModels.find((item) => item.id === modelId) || {};
+      if (model.supported_in_api === false) return;
       models.push({ ...model, id: modelId, pool: poolName });
     });
   });
@@ -356,7 +357,12 @@ function freeCheckMessage(result) {
 
 function freeCheckMeta(result) {
   if (!result) return '';
+  const probe = result.probe;
+  const probeLabel = probe
+    ? (probe.transport === 'console' ? `模型名 ${probe.sent_model || '—'}` : `modeId ${probe.sent_mode || '—'}`)
+    : '';
   return [
+    probeLabel,
     result.http_status ? `HTTP ${result.http_status}` : '',
     result.duration_ms ? `${Math.round(Number(result.duration_ms))}ms` : '',
   ].filter(Boolean).join(' · ');
@@ -367,7 +373,7 @@ function renderFreeCheckList() {
   if (!list) return;
   const models = freeCheckModels();
   if (!models.length) {
-    list.innerHTML = '<span class="muted" style="margin:12px">FREE 未配置模型</span>';
+    list.innerHTML = '<span class="muted" style="margin:12px">FREE 未配置可检测的模型</span>';
     return;
   }
   list.innerHTML = models.map((model) => {
