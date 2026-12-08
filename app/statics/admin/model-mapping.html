@@ -9,10 +9,11 @@
   <link href="/static/css/app.css?v={{APP_VERSION}}" rel="stylesheet">
   <style>
     body { background:#FAF9F5 }
-    .page-hd { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:18px }
+    .page-hd { display:flex; align-items:center; justify-content:space-between; gap:12px }
     .page-title { font-size:22px; font-weight:700; line-height:1.2 }
     .page-actions { display:flex; gap:8px; align-items:center }
     .mapping-card { background:#fff; border:1px solid #e8e3d8; border-radius:18px; overflow:hidden; box-shadow:0 10px 30px rgba(21,18,14,.05) }
+    .mapping-card .page-hd { margin:0; padding:14px 18px; border-bottom:1px solid #eee7dc; background:#fffdf9 }
     .mapping-form { display:grid }
     .alias-row { display:grid; gap:12px; padding:16px 18px 18px; border-bottom:1px solid #eee7dc; background:#fff }
     .alias-row:last-child { border-bottom:none }
@@ -64,6 +65,11 @@
     .priority-btn.is-remove:hover:not(:disabled) { border-color:#b23b2a; background:#b23b2a }
     .priority-btn:focus-visible { outline:none; border-color:#171411; box-shadow:0 0 0 3px rgba(23,20,17,.12) }
     .priority-btn:disabled { opacity:.28; cursor:default }
+    .priority-btn.is-test { width:auto; padding:0 8px; font-size:11px; font-weight:750 }
+    .priority-check { display:inline-flex; align-items:center; height:18px; padding:0 7px; border-radius:999px; background:#f2ede4; color:#6b6256; font-size:10px; font-weight:750; white-space:nowrap }
+    .priority-check.is-pass { background:#dcfce7; color:#15803d }
+    .priority-check.is-fail { background:#ffe6e0; color:#b23b2a }
+    .priority-check.is-running { background:#eee8ff; color:#6545a8 }
     .priority-empty { display:flex; align-items:center; justify-content:center; min-height:38px; border:1px dashed #e6ddcf; border-radius:10px; color:#9a8f81; font-size:11.5px }
     .priority-hint { color:#9a8f81; font-size:10.5px; line-height:1.4 }
     .priority-warn { color:#a45b13; font-size:10.5px; line-height:1.4 }
@@ -80,9 +86,14 @@
     .models-modal-head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; flex-shrink:0 }
     .models-modal-head .modal-title { margin-bottom:0 }
     .models-modal-table { display:grid; grid-template-rows:auto minmax(0,1fr); min-height:0 }
-    .models-modal-head-row, .models-modal-row { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 70px minmax(120px,1fr) minmax(150px,1.1fr); gap:10px; align-items:center; padding:8px 10px }
+    .models-modal-head-row, .models-modal-row { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 70px minmax(120px,1fr) minmax(150px,1.1fr) 108px; gap:10px; align-items:center; padding:8px 10px }
     .models-modal-head-row { color:#8a8174; font-size:11px; font-weight:800; letter-spacing:.03em; border-bottom:1px solid #eee7dc; flex-shrink:0 }
     .models-modal-list { overflow-y:auto; min-height:180px }
+    .models-pager { display:flex; align-items:center; gap:6px; padding:10px; border-top:1px solid #eee7dc; flex-wrap:wrap }
+    .models-pager-pages { display:inline-flex; gap:4px }
+    .models-pager-page { min-width:28px; height:28px; padding:0 6px; border:1px solid #e4ddd2; border-radius:8px; background:#fff; color:#5c5348; font-size:11px; font-weight:750; cursor:pointer }
+    .models-pager-page.is-active { background:#171411; border-color:#171411; color:#fff }
+    .models-pager-info { margin-left:auto; font-size:11px; color:#8a8174 }
     .models-disabled-bar { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:10px; padding:8px 10px; border:1px dashed #e5d6c2; border-radius:10px; background:#fffaf3; color:#8a6a3a; font-size:11px; flex-shrink:0 }
     .models-disabled-chip { display:inline-flex; align-items:center; gap:6px; padding:2px 4px 2px 8px; border:1px solid #eedcc2; border-radius:999px; background:#fff; color:#5c5348; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:11px }
     .models-disabled-chip button { height:20px; padding:0 7px; border:0; border-radius:999px; background:#f6ece0; color:#8a5a18; font-size:10px; font-weight:800; cursor:pointer }
@@ -93,6 +104,7 @@
     .models-modal-name-cell { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#766d60 }
     .models-modal-pool { display:inline-flex; align-items:center; height:24px; padding:0 8px; border-radius:999px; background:#f6f0e7; color:#5c5348; font-size:11px; font-weight:750 }
     .models-modal-flags { display:flex; flex-wrap:wrap; gap:4px }
+    .models-modal-check { display:flex; align-items:center; gap:6px }
     .model-flag { display:inline-flex; align-items:center; height:22px; padding:0 7px; border-radius:999px; background:#f2ede4; color:#6b6256; font-size:11px; font-weight:700 }
     .model-flag.is-warn { background:#fff0df; color:#a45b13 }
     .model-flag.is-free { background:#dcfce7; color:#15803d }
@@ -127,7 +139,7 @@
       .alias-tools { width:100%; margin-left:0; flex-wrap:wrap }
       .model-actions { flex-wrap:wrap }
       .model-actions .btn-line { flex:0 0 auto }
-      .models-modal-head-row, .models-modal-row { grid-template-columns:minmax(0,1fr) 62px 115px 132px }
+      .models-modal-head-row, .models-modal-row { grid-template-columns:minmax(0,1fr) 62px 115px 132px 108px }
       .models-modal-name-cell { display:none }
       .free-check-row { grid-template-columns:minmax(0,1fr) 72px 84px }
       .free-check-result { grid-column:1 / -1; grid-row:2; display:block }
@@ -139,19 +151,19 @@
 <div id="admin-header" data-active="/admin/model-mapping"></div>
 
 <main class="admin-main" style="padding-bottom:60px">
-  <div class="page-hd">
-    <div class="page-title">模型映射</div>
-    <div class="page-actions">
-      <span class="status">稳定 95% · 降级 5% 探测</span>
-      <span class="status" id="status">加载中…</span>
-      <button class="btn-line" id="models-btn" type="button">可用模型</button>
-      <button class="btn-line" id="reset-btn" type="button" disabled>重置</button>
-      <button class="btn-line" id="restore-btn" type="button">恢复默认</button>
-      <button class="btn-primary" id="save-btn" type="button" disabled>保存</button>
-    </div>
-  </div>
-
   <section class="mapping-card">
+    <div class="page-hd">
+      <div class="page-title">模型映射</div>
+      <div class="page-actions">
+        <span class="status">稳定 95% · 降级 5% 探测</span>
+        <span class="status" id="status">加载中…</span>
+        <button class="btn-line" id="models-btn" type="button">可用模型</button>
+        <button class="btn-line" id="reset-btn" type="button" disabled>重置</button>
+        <button class="btn-line" id="restore-btn" type="button">恢复默认</button>
+        <button class="btn-primary" id="save-btn" type="button" disabled>保存</button>
+      </div>
+    </div>
+
     <div class="mapping-form" id="mapping-form"></div>
   </section>
 </main>
@@ -170,8 +182,10 @@
         <span>池</span>
         <span>能力</span>
         <span>降级</span>
+        <span>检测</span>
       </div>
       <div class="models-modal-list" id="models-modal-list"></div>
+      <div class="models-pager" id="models-pager" hidden></div>
     </div>
   </div>
 </div>
@@ -208,6 +222,9 @@ let allModels = [];
 let disabledModels = new Set();
 let savedAliases = {};
 let draftAliases = {};
+let modelsModalModels = [];
+let modelsModalPage = 1;
+const MODELS_PAGE_SIZE = 10;
 
 const freeCheckRunning = new Set();
 const freeCheckResults = new Map();
@@ -390,6 +407,33 @@ function freeCheckMeta(result) {
   ].filter(Boolean).join(' · ');
 }
 
+function priorityCheckView(modelId) {
+  if (freeCheckRunning.has(modelId)) {
+    return { label: '检测中…', className: 'is-running', title: '发送消息中…' };
+  }
+  const result = freeCheckResults.get(modelId);
+  if (!result) return { label: '未检测', className: '', title: '尚未检测该模型' };
+  const view = freeCheckResultView(result);
+  const meta = freeCheckMeta(result);
+  return { ...view, title: `${freeCheckMessage(result)}${meta ? ` · ${meta}` : ''}` };
+}
+
+function updateModelCheckCells(modelId) {
+  const view = priorityCheckView(modelId);
+  const running = freeCheckRunning.has(modelId);
+  document.querySelectorAll('[data-modal-test-model]').forEach((button) => {
+    if (button.dataset.modalTestModel !== modelId) return;
+    const cell = button.closest('[data-modal-check]');
+    const badge = cell?.querySelector('.priority-check');
+    if (badge) {
+      badge.className = `priority-check ${view.className}`;
+      badge.textContent = view.label;
+      badge.title = view.title;
+    }
+    button.disabled = running;
+  });
+}
+
 function renderFreeCheckList() {
   const list = document.getElementById('free-check-list');
   if (!list) return;
@@ -437,6 +481,8 @@ async function checkFreeModel(modelId) {
   freeCheckRunning.add(modelId);
   freeCheckResults.delete(modelId);
   renderFreeCheckList();
+  render();
+  updateModelCheckCells(modelId);
   try {
     const report = await apiFetch('/grok-capability/scan', {
       method: 'POST',
@@ -455,6 +501,8 @@ async function checkFreeModel(modelId) {
   } finally {
     freeCheckRunning.delete(modelId);
     renderFreeCheckList();
+    render();
+    updateModelCheckCells(modelId);
   }
 }
 
@@ -500,6 +548,7 @@ function renderModelRow(item) {
   const unsupported = item.supported_in_api === false
     ? `<span class="model-flag is-warn" title="${esc(item.availability_note || '该模型在当前版本没有可用的本地网关')}">不支持 API</span>`
     : '';
+  const check = priorityCheckView(item.id);
   return `
     <div class="models-modal-row">
       <span class="models-modal-id" title="${esc(item.id)}">${esc(item.id)}</span>
@@ -507,7 +556,34 @@ function renderModelRow(item) {
       <span><span class="models-modal-pool">${esc(item.pool)}</span></span>
       <span class="models-modal-flags">${accessFlag(item)}${modelFlags(item)}${unsupported}</span>
       <span>${degradationStatus(item)}</span>
+      <span class="models-modal-check" data-modal-check="${esc(item.id)}">
+        <span class="priority-check ${check.className}" title="${esc(check.title)}">${check.label}</span>
+        <button class="priority-btn is-test" type="button" title="单独检测 ${esc(item.id)}" aria-label="单独检测 ${esc(item.id)}" data-modal-test-model="${esc(item.id)}"${freeCheckRunning.has(item.id) ? ' disabled' : ''}>检测</button>
+      </span>
     </div>`;
+}
+
+function renderModelsPage() {
+  const list = document.getElementById('models-modal-list');
+  const pager = document.getElementById('models-pager');
+  if (!list || !pager) return;
+  const totalPages = Math.max(1, Math.ceil(modelsModalModels.length / MODELS_PAGE_SIZE));
+  modelsModalPage = Math.min(Math.max(1, modelsModalPage), totalPages);
+  const start = (modelsModalPage - 1) * MODELS_PAGE_SIZE;
+  const pageItems = modelsModalModels.slice(start, start + MODELS_PAGE_SIZE);
+  list.innerHTML = pageItems.length
+    ? pageItems.map(renderModelRow).join('')
+    : '<span class="muted">无可用模型</span>';
+  const pages = Array.from({ length: totalPages }, (_, index) => {
+    const page = index + 1;
+    return `<button type="button" class="models-pager-page ${page === modelsModalPage ? 'is-active' : ''}" data-models-page="${page}">${page}</button>`;
+  }).join('');
+  pager.innerHTML = `
+    <button class="btn btn-ghost btn-sm" type="button" data-models-page="prev"${modelsModalPage <= 1 ? ' disabled' : ''}>上一页</button>
+    <span class="models-pager-pages">${pages}</span>
+    <button class="btn btn-ghost btn-sm" type="button" data-models-page="next"${modelsModalPage >= totalPages ? ' disabled' : ''}>下一页</button>
+    <span class="models-pager-info">第 ${modelsModalPage}/${totalPages} 页 · 共 ${modelsModalModels.length} 个模型</span>`;
+  pager.hidden = false;
 }
 
 async function loadModelsModal(showLoading = false) {
@@ -516,11 +592,10 @@ async function loadModelsModal(showLoading = false) {
   try {
     const payload = await apiFetch('/model-mapping');
     const models = payload?.data?.models || [];
+    modelsModalModels = models;
     renderDisabledBar(payload?.data?.disabled || []);
     document.getElementById('models-modal-title').textContent = `可用模型 · ${models.length}`;
-    list.innerHTML = models.length
-      ? models.map(renderModelRow).join('')
-      : '<span class="muted">无可用模型</span>';
+    renderModelsPage();
   } catch (error) {
     if (showLoading) list.innerHTML = `<span class="muted">${esc(error.message)}</span>`;
   }
@@ -555,6 +630,7 @@ async function restoreModel(model) {
 
 function openModelsModal() {
   const modal = document.getElementById('models-modal');
+  modelsModalPage = 1;
   modal.classList.add('open');
   modal.setAttribute('aria-hidden', 'false');
   window.activateFocusTrap?.(modal);
@@ -656,14 +732,16 @@ function priorityTags(modelId) {
 
 function renderPriorityRow(aliasName, poolName, modelId, index, total) {
   const { unavailable } = modelMeta(modelId);
+  const check = priorityCheckView(modelId);
   const classes = ['priority-row'];
   if (index === 0) classes.push('is-head');
   if (unavailable) classes.push('is-unavailable');
   return `<div class="${classes.join(' ')}" draggable="true" data-priority-row data-alias="${esc(aliasName)}" data-pool="${esc(poolName)}" data-model="${esc(modelId)}" data-index="${index}">
     <span class="priority-handle" aria-hidden="true"></span>
     <span class="priority-rank">${index + 1}</span>
-    <span class="priority-body"><span class="priority-name" title="${esc(modelId)}">${esc(modelId)}</span><span class="priority-tags">${priorityTags(modelId)}</span></span>
+    <span class="priority-body"><span class="priority-name" title="${esc(modelId)}">${esc(modelId)}</span><span class="priority-tags">${priorityTags(modelId)}</span><span class="priority-check ${check.className}" title="${esc(check.title)}">${check.label}</span></span>
     <span class="priority-actions">
+      <button class="priority-btn is-test" type="button" title="单独检测 ${esc(modelId)}" aria-label="单独检测 ${esc(modelId)}" data-test-model="${esc(modelId)}"${freeCheckRunning.has(modelId) ? ' disabled' : ''}>检测</button>
       <button class="priority-btn" type="button" title="上移一位" aria-label="上移 ${esc(modelId)}" data-move="up"${index <= 0 ? ' disabled' : ''}>↑</button>
       <button class="priority-btn" type="button" title="下移一位" aria-label="下移 ${esc(modelId)}" data-move="down"${index >= total - 1 ? ' disabled' : ''}>↓</button>
       <button class="priority-btn is-remove" type="button" title="从池中移除" aria-label="移除 ${esc(modelId)}" data-remove>×</button>
@@ -791,6 +869,10 @@ function bindMappingEvents() {
     const row = rowFrom(event);
     if (!row) return;
     const { alias, pool, model } = row.dataset;
+    if (event.target.closest('[data-test-model]')) {
+      checkFreeModel(model);
+      return;
+    }
     if (event.target.closest('[data-move="up"]')) {
       moveCandidate(alias, pool, model, -1);
       return;
@@ -882,6 +964,21 @@ function waitI18n() {
   document.getElementById('models-btn').addEventListener('click', openModelsModal);
   document.querySelectorAll('[data-models-close]').forEach((node) => node.addEventListener('click', closeModelsModal));
   document.getElementById('models-modal').addEventListener('click', (event) => {
+    const pageButton = event.target.closest('[data-models-page]');
+    if (pageButton) {
+      const totalPages = Math.max(1, Math.ceil(modelsModalModels.length / MODELS_PAGE_SIZE));
+      const page = pageButton.dataset.modelsPage;
+      if (page === 'prev') modelsModalPage = Math.max(1, modelsModalPage - 1);
+      else if (page === 'next') modelsModalPage = Math.min(totalPages, modelsModalPage + 1);
+      else modelsModalPage = Number(page) || 1;
+      renderModelsPage();
+      return;
+    }
+    const testButton = event.target.closest('[data-modal-test-model]');
+    if (testButton) {
+      checkFreeModel(testButton.dataset.modalTestModel);
+      return;
+    }
     const button = event.target.closest('[data-enable-model]');
     if (button) {
       event.stopPropagation();

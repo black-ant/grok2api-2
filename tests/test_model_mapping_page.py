@@ -6,6 +6,7 @@ class ModelMappingPageTests(unittest.TestCase):
     def test_model_mapping_page_has_single_form_flow(self):
         html = Path("app/statics/admin/model-mapping.html").read_text(encoding="utf-8")
 
+        self.assertIn(".mapping-card .page-hd", html)
         self.assertIn("const VIRTUAL_MODELS = ['FREE', 'SUPER']", html)
         self.assertIn("const POOLS = ['stable', 'degraded']", html)
         self.assertIn("稳定池", html)
@@ -22,6 +23,15 @@ class ModelMappingPageTests(unittest.TestCase):
         self.assertIn('id="free-check-modal"', html)
         self.assertIn('id="free-check-list"', html)
         self.assertIn("data-free-check-model", html)
+        self.assertIn("data-test-model", html)
+        self.assertIn("data-modal-test-model", html)
+        self.assertIn("updateModelCheckCells(", html)
+        self.assertIn('id="models-pager"', html)
+        self.assertIn("data-models-page", html)
+        self.assertIn("MODELS_PAGE_SIZE", html)
+        self.assertIn("renderModelsPage(", html)
+        self.assertIn("priorityCheckView(", html)
+        self.assertIn("未检测", html)
         self.assertIn("FREE 模型检测", html)
         self.assertIn("apiFetch('/grok-capability/scan'", html)
         self.assertIn("selection_mode: 'routing'", html)

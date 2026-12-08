@@ -339,6 +339,31 @@ class GrokCapabilityHtmlReviewFixTests(unittest.TestCase):
         self.assertIn("实际发送池 · ${item.account_pool", report)
 
 
+class AdminPageHeaderCardTests(unittest.TestCase):
+    def test_admin_page_headers_use_card_styling(self):
+        pages = (
+            "account.html",
+            "cache.html",
+            "clash.html",
+            "config.html",
+            "debug-chat.html",
+            "grok-capability-report.html",
+            "grok-capability.html",
+            "model-mapping.html",
+            "model-routing.html",
+            "request-logs.html",
+        )
+        for page in pages:
+            with self.subTest(page=page):
+                html = Path("app/statics/admin", page).read_text(encoding="utf-8")
+                self.assertIn("page-hd", html)
+                self.assertTrue(
+                    "background:#fff; border:1px solid #e8e3d8; border-radius:16px" in html
+                    or "background:#fff;border:1px solid #e8e3d8;border-radius:16px" in html
+                    or "border-bottom:1px solid #eee7dc; background:#fffdf9" in html
+                )
+
+
 class AdminTokenTaskReviewFixTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         getattr(admin_tokens, "_background_tasks", set()).clear()
