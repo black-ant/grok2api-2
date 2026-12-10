@@ -391,5 +391,28 @@ class AdminTokenTaskReviewFixTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(task, admin_tokens._background_tasks)
 
 
+class HiddenAttributeCssReviewFixTests(unittest.TestCase):
+    def test_global_stylesheet_hides_hidden_elements(self):
+        css = Path("app/statics/css/app.css").read_text(encoding="utf-8")
+
+        self.assertIn("[hidden]{display:none !important}", css)
+
+    def test_panels_toggled_through_hidden_keep_their_markup(self):
+        cases = {
+            "clash.html": ("clash-disable",),
+            "grok-capability.html": ("scan-result-card", "batch-report-btn"),
+            "grok-capability-report.html": ("empty-card",),
+            "model-mapping.html": ("models-pager", "models-disabled-bar"),
+        }
+        for page, element_ids in cases.items():
+            html = Path("app/statics/admin", page).read_text(encoding="utf-8")
+            for element_id in element_ids:
+                with self.subTest(page=page, element=element_id):
+                    self.assertRegex(
+                        html,
+                        rf"id=[\"']{element_id}[\"'][^>]*\shidden\b",
+                    )
+
+
 if __name__ == "__main__":
     unittest.main()
