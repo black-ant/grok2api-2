@@ -847,6 +847,12 @@ async def responses_endpoint(req: ResponsesCreateRequest, request: Request):
     if resolved.is_virtual:
         request.state.request_log_routing["virtual_model"] = req.model
         request.state.request_log_routing["model_pool"] = resolved.pool
+        request.state.request_log_routing["fallback_candidate_pools"] = (
+            model_aliases.fallback_candidate_pools(resolved)
+        )
+    request.state.request_log_routing["route"] = (
+        "console" if resolved.spec.is_console_chat() else "grok"
+    )
     request.state.request_log_operation = "responses"
     if not req.input:
         raise _ValidationError("input cannot be empty", param="input")
@@ -879,6 +885,7 @@ async def responses_endpoint(req: ResponsesCreateRequest, request: Request):
         top_p=req.top_p or 0.95,
         tools=req.tools or None,
         tool_choice=req.tool_choice,
+        request_log_routing=request.state.request_log_routing,
     )
 
     if isinstance(result, dict):

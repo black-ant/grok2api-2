@@ -228,5 +228,127 @@ class RequestLoggingTests(unittest.TestCase):
         self.assertEqual(page[0]["routing"]["pool"], "super")
 
 
+class _StubConfig:
+    def get(self, _key, default=None):
+        return default
+
+    def get_bool(self, _key, default=False):
+        return default
+
+    def get_float(self, _key, default=0.0):
+        return default
+
+
+class ResponsesRoutingLogTests(unittest.IsolatedAsyncioTestCase):
+    async def test_streaming_responses_records_routed_key_and_pool(self):
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, patch
+
+        from app.products.openai import responses as responses_module
+
+        token = "token-0123456789abc"
+        account = SimpleNamespace(token=token, pool_id=0)
+        directory = SimpleNamespace(release=AsyncMock(), feedback=AsyncMock())
+
+        async def fake_reserve(*_args, **_kwargs):
+            return account, 1
+
+        async def fake_stream(**_kwargs):
+            if False:
+                yield ""
+
+        routing = {
+            "model": "grok-chat-fast",
+            "resolved_model": "grok-chat-fast",
+            "route": "grok",
+        }
+
+        with (
+            patch.object(responses_module, "get_config", return_value=_StubConfig()),
+            patch.object(responses_module, "selection_max_retries", return_value=0),
+            patch.object(
+                responses_module,
+                "reserve_account",
+                new=AsyncMock(side_effect=fake_reserve),
+            ),
+            patch.object(responses_module, "_stream_chat", new=fake_stream),
+            patch.object(responses_module, "_fail_sync", new=AsyncMock()),
+            patch("app.dataplane.account._directory", directory),
+        ):
+            stream = await responses_module.create(
+                model="grok-chat-fast",
+                input_val="hi",
+                instructions=None,
+                stream=True,
+                emit_think=False,
+                temperature=0.8,
+                top_p=0.95,
+                request_log_routing=routing,
+            )
+            first = await stream.__anext__()
+            await stream.aclose()
+
+        self.assertIn("response.created", first)
+        self.assertEqual(routing["routed_key"][-8:], token[-8:])
+        self.assertEqual(routing["routed_key_tail"], token[-5:])
+        self.assertEqual(routing["pool"], "basic")
+        self.assertEqual(routing["route_attempts"][0]["routed_key_tail"], token[-5:])
+
+    async def test_streaming_console_responses_records_routed_key_and_pool(self):
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, patch
+
+        from app.products.openai import console_responses as console_module
+
+        token = "token-0123456789abc"
+        account = SimpleNamespace(token=token, pool_id=0)
+        directory = SimpleNamespace(release=AsyncMock(), feedback=AsyncMock())
+
+        async def fake_reserve(*_args, **_kwargs):
+            return account, 5
+
+        async def fake_stream(_token, _payload, timeout_s):
+            if False:
+                yield "", ""
+
+        routing = {
+            "model": "grok-4.3-console",
+            "resolved_model": "grok-4.3-console",
+            "route": "console",
+        }
+
+        with (
+            patch.object(console_module, "get_config", return_value=_StubConfig()),
+            patch.object(console_module, "selection_max_retries", return_value=0),
+            patch.object(
+                console_module,
+                "reserve_account",
+                new=AsyncMock(side_effect=fake_reserve),
+            ),
+            patch.object(console_module, "stream_console_chat", new=fake_stream),
+            patch.object(console_module, "_fail_sync", new=AsyncMock()),
+            patch("app.dataplane.account._directory", directory),
+        ):
+            stream = await console_module.create(
+                model="grok-4.3-console",
+                messages=[{"role": "user", "content": "hi"}],
+                stream=True,
+                emit_think=False,
+                temperature=0.8,
+                top_p=0.95,
+                response_id="resp_test",
+                reasoning_id="rs_test",
+                message_id="msg_test",
+                request_log_routing=routing,
+            )
+            first = await stream.__anext__()
+            await stream.aclose()
+
+        self.assertIn("response.created", first)
+        self.assertEqual(routing["routed_key_tail"], token[-5:])
+        self.assertEqual(routing["pool"], "basic")
+        self.assertEqual(routing["route_attempts"][0]["routed_key_tail"], token[-5:])
+
+
 if __name__ == "__main__":
     unittest.main()

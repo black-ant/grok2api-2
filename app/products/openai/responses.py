@@ -18,9 +18,10 @@ from app.control.account.enums import FeedbackKind
 from app.dataplane.reverse.protocol.xai_chat import classify_line, StreamAdapter
 from app.products._account_selection import reserve_account, selection_max_retries
 from app.products._stream_guard import enforce_stream_terminal
+from app.products._routing import RoutingSession
 
 from .chat import _stream_chat, _extract_message, _resolve_image, _quota_sync, _fail_sync, _feedback_kind, _log_task_exception, _upstream_body_excerpt
-from .chat import _configured_retry_codes, _should_retry_upstream
+from .chat import _configured_retry_codes, _set_request_log_routing, _should_retry_upstream
 from ._format import (
     make_resp_id, build_resp_usage, make_resp_object, format_sse,
 )
@@ -217,10 +218,12 @@ async def create(
     reasoning_effort: str | None = None,
     tools:        list[dict] | None = None,
     tool_choice:  Any = None,
+    request_log_routing: dict[str, Any] | None = None,
 ) -> dict | AsyncGenerator[str, None]:
 
     cfg     = get_config()
     spec    = resolve_model(model)
+    _set_request_log_routing(request_log_routing, model=model)
 
     messages: list[dict] = []
     if instructions:
@@ -269,7 +272,10 @@ async def create(
             response_id=response_id,
             reasoning_id=reasoning_id,
             message_id=message_id,
+            request_log_routing=request_log_routing,
         )
+
+    route_session = RoutingSession.from_model(model, routing=request_log_routing)
 
     # -------------------------------------------------------------------------
     # Streaming (grok.com path)
@@ -287,6 +293,19 @@ async def create(
                 raise RateLimitError("No available accounts for this model tier")
 
             token   = acct.token
+            _set_request_log_routing(
+                request_log_routing,
+                model=model,
+                token=token,
+                mode_id=selected_mode_id,
+                pool_id=acct.pool_id,
+            )
+            route_session.begin_attempt(
+                model,
+                token=token,
+                mode_id=selected_mode_id,
+                pool_id=acct.pool_id,
+            )
             success = False
             _retry  = False
             fail_exc: BaseException | None = None
@@ -614,6 +633,16 @@ async def create(
                 kind = FeedbackKind.SUCCESS if success else _feedback_kind(fail_exc) if fail_exc else FeedbackKind.SERVER_ERROR
                 await directory.feedback(token, kind, selected_mode_id, now_s_val=now_s())
                 if success:
+                    route_session.record_success()
+                elif _retry:
+                    route_session.record_account_retry(
+                        status=getattr(fail_exc, "status", None),
+                    )
+                else:
+                    route_session.record_failure(
+                        status=getattr(fail_exc, "status", None),
+                    )
+                if success:
                     asyncio.create_task(_quota_sync(token, selected_mode_id)).add_done_callback(_log_task_exception)
                 else:
                     asyncio.create_task(_fail_sync(token, selected_mode_id, fail_exc)).add_done_callback(_log_task_exception)
@@ -642,6 +671,19 @@ async def create(
             raise RateLimitError("No available accounts for this model tier")
 
         token    = acct.token
+        _set_request_log_routing(
+            request_log_routing,
+            model=model,
+            token=token,
+            mode_id=selected_mode_id,
+            pool_id=acct.pool_id,
+        )
+        route_session.begin_attempt(
+            model,
+            token=token,
+            mode_id=selected_mode_id,
+            pool_id=acct.pool_id,
+        )
         success  = False
         _retry   = False
         fail_exc: BaseException | None = None
@@ -695,6 +737,16 @@ async def create(
             await directory.release(acct)
             kind = FeedbackKind.SUCCESS if success else _feedback_kind(fail_exc) if fail_exc else FeedbackKind.SERVER_ERROR
             await directory.feedback(token, kind, selected_mode_id)
+            if success:
+                route_session.record_success()
+            elif _retry:
+                route_session.record_account_retry(
+                    status=getattr(fail_exc, "status", None),
+                )
+            else:
+                route_session.record_failure(
+                    status=getattr(fail_exc, "status", None),
+                )
             if success:
                 asyncio.create_task(_quota_sync(token, selected_mode_id)).add_done_callback(_log_task_exception)
             else:

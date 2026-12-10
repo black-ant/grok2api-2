@@ -29,7 +29,12 @@ from app.dataplane.reverse.protocol.xai_console_chat import (
 )
 from app.products._account_selection import reserve_account, selection_max_retries
 from app.products._model_fallback import note_model_failure, note_model_success
-from app.products.openai.chat import _configured_retry_codes, _should_retry_upstream
+from app.products._routing import RoutingSession
+from app.products.openai.chat import (
+    _configured_retry_codes,
+    _set_request_log_routing,
+    _should_retry_upstream,
+)
 from ._format import (
     make_resp_object,
     build_resp_usage,
@@ -91,11 +96,14 @@ async def create(
     reasoning_id: str,
     message_id: str,
     reasoning_effort: str | None = None,
+    request_log_routing: dict | None = None,
 ) -> dict | AsyncGenerator[str, None]:
     """Console models /v1/responses handler."""
 
     cfg = get_config()
     spec = resolve_model(model)
+    _set_request_log_routing(request_log_routing, model=model)
+    route_session = RoutingSession.from_model(model, routing=request_log_routing)
     timeout_s = cfg.get_float("chat.timeout", 120.0)
     max_retries = selection_max_retries()
     retry_codes = _configured_retry_codes(cfg)
@@ -122,6 +130,19 @@ async def create(
                     raise RateLimitError("No available accounts for this model tier")
 
                 token = acct.token
+                _set_request_log_routing(
+                    request_log_routing,
+                    model=model,
+                    token=token,
+                    mode_id=selected_mode_id,
+                    pool_id=acct.pool_id,
+                )
+                route_session.begin_attempt(
+                    model,
+                    token=token,
+                    mode_id=selected_mode_id,
+                    pool_id=acct.pool_id,
+                )
                 success = False
                 fail_exc: BaseException | None = None
                 _retry = False
@@ -290,6 +311,16 @@ async def create(
                     )
                     await directory.feedback(token, kind, selected_mode_id, now_s_val=now_s())
                     if success:
+                        route_session.record_success()
+                    elif _retry:
+                        route_session.record_account_retry(
+                            status=getattr(fail_exc, "status", None),
+                        )
+                    else:
+                        route_session.record_failure(
+                            status=getattr(fail_exc, "status", None),
+                        )
+                    if success:
                         asyncio.create_task(
                             _quota_sync(token, selected_mode_id)
                         ).add_done_callback(_log_task_exception)
@@ -319,8 +350,22 @@ async def create(
             raise RateLimitError("No available accounts for this model tier")
 
         token = acct.token
+        _set_request_log_routing(
+            request_log_routing,
+            model=model,
+            token=token,
+            mode_id=selected_mode_id,
+            pool_id=acct.pool_id,
+        )
+        route_session.begin_attempt(
+            model,
+            token=token,
+            mode_id=selected_mode_id,
+            pool_id=acct.pool_id,
+        )
         success = False
         fail_exc: BaseException | None = None
+        _retry = False
         adapter = ConsoleStreamAdapter()
 
         try:
@@ -377,6 +422,7 @@ async def create(
                         "console responses non-stream retry: attempt={}/{} status={}",
                         attempt + 1, max_retries, exc.status,
                     )
+                    _retry = True
                     excluded.append(token)
                     continue
                 raise
@@ -389,6 +435,16 @@ async def create(
                 else FeedbackKind.SERVER_ERROR
             )
             await directory.feedback(token, kind, selected_mode_id, now_s_val=now_s())
+            if success:
+                route_session.record_success()
+            elif _retry:
+                route_session.record_account_retry(
+                    status=getattr(fail_exc, "status", None),
+                )
+            else:
+                route_session.record_failure(
+                    status=getattr(fail_exc, "status", None),
+                )
             if success:
                 asyncio.create_task(
                     _quota_sync(token, selected_mode_id)
