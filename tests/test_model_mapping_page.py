@@ -59,7 +59,7 @@ class ModelMappingPageTests(unittest.TestCase):
     def test_model_routing_page_is_read_only_and_auto_refreshing(self):
         html = Path("app/statics/admin/model-routing.html").read_text(encoding="utf-8")
         router = Path("app/products/web/router.py").read_text(encoding="utf-8")
-        admin_api = Path("app/products/web/admin/__init__.py").read_text(encoding="utf-8")
+        admin_api = Path("app/products/web/admin/models_admin.py").read_text(encoding="utf-8")
 
         self.assertIn('data-active="/admin/model-routing"', html)
         self.assertIn("apiFetch('/model-routing')", html)

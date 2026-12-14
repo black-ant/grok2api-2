@@ -136,8 +136,8 @@ class ControlModelEndpointTests(unittest.IsolatedAsyncioTestCase):
     async def test_disable_then_enable_round_trips_the_config(self) -> None:
         fake = _FakeConfig({"models": {"disabled": []}})
         with (
-            patch("app.products.web.admin.config", fake),
-            patch("app.products.web.admin.model_aliases.reset_runtime_state"),
+            patch("app.products.web.admin.models_admin.config", fake),
+            patch("app.products.web.admin.models_admin.model_aliases.reset_runtime_state"),
         ):
             disabled = await control_model(
                 ModelControlRequest(model="grok-4.3-console", action="disable")
@@ -163,16 +163,16 @@ class ControlModelEndpointTests(unittest.IsolatedAsyncioTestCase):
         }
         fake = _FakeConfig({"models": {"aliases": deepcopy(state)}})
         with (
-            patch("app.products.web.admin.config", fake),
+            patch("app.products.web.admin.models_admin.config", fake),
             patch(
-                "app.products.web.admin.model_aliases.alias_config_map",
+                "app.products.web.admin.models_admin.model_aliases.alias_config_map",
                 side_effect=lambda: deepcopy(fake.data["models"]["aliases"]),
             ),
             patch(
-                "app.products.web.admin.model_aliases.normalize_alias_config",
+                "app.products.web.admin.models_admin.model_aliases.normalize_alias_config",
                 side_effect=lambda value: deepcopy(value),
             ),
-            patch("app.products.web.admin.model_aliases.reset_runtime_state"),
+            patch("app.products.web.admin.models_admin.model_aliases.reset_runtime_state"),
         ):
             result = await control_model(
                 ModelControlRequest(
@@ -200,16 +200,16 @@ class ControlModelEndpointTests(unittest.IsolatedAsyncioTestCase):
         }
         fake = _FakeConfig({"models": {"aliases": deepcopy(state)}})
         with (
-            patch("app.products.web.admin.config", fake),
+            patch("app.products.web.admin.models_admin.config", fake),
             patch(
-                "app.products.web.admin.model_aliases.alias_config_map",
+                "app.products.web.admin.models_admin.model_aliases.alias_config_map",
                 side_effect=lambda: deepcopy(state),
             ),
             patch(
-                "app.products.web.admin.model_aliases.normalize_alias_config",
+                "app.products.web.admin.models_admin.model_aliases.normalize_alias_config",
                 side_effect=lambda value: deepcopy(value),
             ),
-            patch("app.products.web.admin.model_aliases.reset_runtime_state"),
+            patch("app.products.web.admin.models_admin.model_aliases.reset_runtime_state"),
         ):
             with self.assertRaises(ValidationError):
                 await control_model(
@@ -237,16 +237,16 @@ class ControlModelEndpointTests(unittest.IsolatedAsyncioTestCase):
         }
         fake = _FakeConfig({"models": {"aliases": deepcopy(state)}})
         with (
-            patch("app.products.web.admin.config", fake),
+            patch("app.products.web.admin.models_admin.config", fake),
             patch(
-                "app.products.web.admin.model_aliases.alias_config_map",
+                "app.products.web.admin.models_admin.model_aliases.alias_config_map",
                 side_effect=lambda: deepcopy(fake.data["models"]["aliases"]),
             ),
             patch(
-                "app.products.web.admin.model_aliases.normalize_alias_config",
+                "app.products.web.admin.models_admin.model_aliases.normalize_alias_config",
                 side_effect=lambda value: deepcopy(value),
             ),
-            patch("app.products.web.admin.model_aliases.reset_runtime_state"),
+            patch("app.products.web.admin.models_admin.model_aliases.reset_runtime_state"),
         ):
             result = await control_model(
                 ModelControlRequest(
@@ -258,7 +258,7 @@ class ControlModelEndpointTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_unknown_model_is_rejected(self) -> None:
         fake = _FakeConfig({"models": {"disabled": []}})
-        with patch("app.products.web.admin.config", fake):
+        with patch("app.products.web.admin.models_admin.config", fake):
             with self.assertRaises(ValidationError):
                 await control_model(
                     ModelControlRequest(model="not-a-model", action="disable")

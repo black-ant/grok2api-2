@@ -8,8 +8,12 @@ from app.platform.errors import ValidationError
 
 
 asset_upload = importlib.import_module("app.dataplane.reverse.transport.asset_upload")
+asset_upload_checks = importlib.import_module(
+    "app.dataplane.reverse.transport.asset_upload_checks")
 video = importlib.import_module("app.products.openai.video")
-router_module = importlib.import_module("app.products.openai.router")
+video_jobs = importlib.import_module("app.products.openai.video_jobs")
+video_config = importlib.import_module("app.products.openai.video_config")
+router_module = importlib.import_module("app.products.openai.routes_files")
 
 
 class _FakeConfig:
@@ -92,7 +96,7 @@ class VideoSafetyTests(unittest.IsolatedAsyncioTestCase):
 
     def test_hostname_validation_checks_all_resolved_addresses(self):
         with patch.object(
-            asset_upload.socket,
+            asset_upload_checks.socket,
             "getaddrinfo",
             return_value=[(2, 1, 6, "", ("192.168.1.10", 0))],
         ):
@@ -100,7 +104,7 @@ class VideoSafetyTests(unittest.IsolatedAsyncioTestCase):
                 asset_upload._validate_public_host("example.test")
 
         with patch.object(
-            asset_upload.socket,
+            asset_upload_checks.socket,
             "getaddrinfo",
             return_value=[(2, 1, 6, "", ("8.8.8.8", 0))],
         ):
@@ -192,11 +196,11 @@ class VideoSafetyTests(unittest.IsolatedAsyncioTestCase):
         upload_mock.assert_not_awaited()
 
     async def test_same_idempotency_key_reuses_job_and_rejects_different_request(self):
-        async with video._VIDEO_JOBS_LOCK:
-            video._VIDEO_JOBS.clear()
-            video._VIDEO_IDEMPOTENCY.clear()
+        async with video_jobs._VIDEO_JOBS_LOCK:
+            video_jobs._VIDEO_JOBS.clear()
+            video_jobs._VIDEO_IDEMPOTENCY.clear()
 
-        first = video._VideoJob(
+        first = video_jobs._VideoJob(
             id="video_first",
             model="grok-video",
             prompt="a cat",
@@ -205,7 +209,7 @@ class VideoSafetyTests(unittest.IsolatedAsyncioTestCase):
             quality="standard",
             created_at=1,
         )
-        second = video._VideoJob(
+        second = video_jobs._VideoJob(
             id="video_second",
             model="grok-video",
             prompt="a dog",
@@ -216,34 +220,34 @@ class VideoSafetyTests(unittest.IsolatedAsyncioTestCase):
         )
         signature = "same-request"
         self.assertIsNone(
-            await video._put_video_job(
+            await video_jobs._put_video_job(
                 first, idempotency_key="request-1", request_signature=signature
             )
         )
         self.assertIs(
-            await video._put_video_job(
+            await video_jobs._put_video_job(
                 second, idempotency_key="request-1", request_signature=signature
             ),
             first,
         )
         with self.assertRaises(ValidationError):
-            await video._put_video_job(
+            await video_jobs._put_video_job(
                 second, idempotency_key="request-1", request_signature="different"
             )
 
-        async with video._VIDEO_JOBS_LOCK:
-            video._VIDEO_JOBS.clear()
-            video._VIDEO_IDEMPOTENCY.clear()
+        async with video_jobs._VIDEO_JOBS_LOCK:
+            video_jobs._VIDEO_JOBS.clear()
+            video_jobs._VIDEO_IDEMPOTENCY.clear()
 
     def test_trusted_video_url_and_safe_filename_rules(self):
-        self.assertTrue(video._is_safe_video_url("https://assets.grok.com/a.mp4"))
-        self.assertTrue(video._is_safe_video_url("https://grok.com/a.mp4"))
-        self.assertFalse(video._is_safe_video_url("http://assets.grok.com/a.mp4"))
-        self.assertFalse(video._is_safe_video_url("https://example.com/a.mp4"))
-        self.assertFalse(video._is_safe_video_url("https://user@assets.grok.com/a.mp4"))
-        self.assertFalse(video._is_safe_video_url("https://[invalid/a.mp4"))
-        self.assertEqual(video._safe_video_filename("video_123", "video/webm"), "video_123.webm")
-        self.assertEqual(video._safe_video_filename("../../bad", "video/mp4"), "bad.mp4")
+        self.assertTrue(video_config._is_safe_video_url("https://assets.grok.com/a.mp4"))
+        self.assertTrue(video_config._is_safe_video_url("https://grok.com/a.mp4"))
+        self.assertFalse(video_config._is_safe_video_url("http://assets.grok.com/a.mp4"))
+        self.assertFalse(video_config._is_safe_video_url("https://example.com/a.mp4"))
+        self.assertFalse(video_config._is_safe_video_url("https://user@assets.grok.com/a.mp4"))
+        self.assertFalse(video_config._is_safe_video_url("https://[invalid/a.mp4"))
+        self.assertEqual(video_config._safe_video_filename("video_123", "video/webm"), "video_123.webm")
+        self.assertEqual(video_config._safe_video_filename("../../bad", "video/mp4"), "bad.mp4")
 
     async def test_local_file_endpoint_serves_non_mp4_video(self):
         file_id = "0123456789abcdef"

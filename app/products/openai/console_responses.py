@@ -30,8 +30,9 @@ from app.dataplane.reverse.protocol.xai_console_chat import (
 from app.products._account_selection import reserve_account, selection_max_retries
 from app.products._model_fallback import note_model_failure, note_model_success
 from app.products._routing import RoutingSession
-from app.products.openai.chat import (
+from app.products._chat_shared import (
     _configured_retry_codes,
+    _log_task_exception,
     _set_request_log_routing,
     _should_retry_upstream,
 )
@@ -40,12 +41,6 @@ from ._format import (
     build_resp_usage,
     format_sse,
 )
-
-
-def _log_task_exception(task: "asyncio.Task") -> None:
-    exc = task.exception() if not task.cancelled() else None
-    if exc:
-        logger.warning("background task failed: task={} error={}", task.get_name(), exc)
 
 
 async def _quota_sync(token: str, mode_id: int) -> None:

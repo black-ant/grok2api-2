@@ -4,7 +4,8 @@ from unittest.mock import AsyncMock, patch
 
 from app.control.model import registry
 from app.platform.errors import ValidationError
-from app.products.openai.router import _image_operation, chat_completions_endpoint
+from app.products.openai.router_support import _image_operation
+from app.products.openai.routes_chat import chat_completions_endpoint
 from app.products.openai.schemas import ChatCompletionRequest
 from app.products.web.webui.chat import _capability_name
 
@@ -95,7 +96,7 @@ class ChatEndpointDispatchTests(unittest.IsolatedAsyncioTestCase):
         req = ChatCompletionRequest(model=model, messages=messages, stream=False)
 
         with patch(
-            "app.products.openai.router._resolve_model_for_request",
+            "app.products.openai.router_support._resolve_model_for_request",
             new=AsyncMock(return_value=resolved),
         ), patch("app.products.openai.images.generate", new=generate), patch(
             "app.products.openai.images.edit", new=edit

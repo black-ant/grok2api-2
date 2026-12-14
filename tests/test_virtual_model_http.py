@@ -4,7 +4,9 @@ from unittest.mock import AsyncMock, patch
 
 from app.platform.errors import UpstreamError
 from app.products.anthropic.router import MessagesRequest, messages_endpoint
-from app.products.openai.router import ChatCompletionRequest, list_models, chat_completions_endpoint
+from app.products.openai.routes_chat import chat_completions_endpoint
+from app.products.openai.routes_models import list_models
+from app.products.openai.schemas import ChatCompletionRequest
 
 
 class _RequestState(SimpleNamespace):
@@ -30,7 +32,7 @@ class VirtualModelHttpTests(unittest.IsolatedAsyncioTestCase):
         with patch("app.control.model.aliases.get_config", return_value={
             "FREE": ["grok-4.3-console", "grok-4.20-0309-console"],
             "SUPER": ["grok-4.20-auto", "grok-4.3-beta"],
-        }), patch("app.products.openai.router._available_pools", new=fake_available_pools):
+        }), patch("app.products.openai.router_support._available_pools", new=fake_available_pools):
             response = await list_models(request)
 
         payload = response.body.decode("utf-8")
@@ -54,9 +56,9 @@ class VirtualModelHttpTests(unittest.IsolatedAsyncioTestCase):
             "FREE": ["grok-4.3-console"],
             "SUPER": ["grok-4.20-auto"],
         }), patch("app.platform.config.snapshot.get_config", return_value=_DummyConfig()), patch(
-            "app.products.openai.router._available_pools", new=fake_available_pools
+            "app.products.openai.router_support._available_pools", new=fake_available_pools
         ), patch(
-            "app.products.openai.router.chat_completions",
+            "app.products.openai.routes_chat.chat_completions",
             new=AsyncMock(side_effect=fake_chat_completions),
         ):
             response = await chat_completions_endpoint(
@@ -79,10 +81,10 @@ class VirtualModelHttpTests(unittest.IsolatedAsyncioTestCase):
         )
 
         with patch(
-            "app.products.openai.router._resolve_model_for_request",
+            "app.products.openai.router_support._resolve_model_for_request",
             new=AsyncMock(return_value=None),
         ), patch(
-            "app.products.openai.router.model_aliases.is_virtual_model",
+            "app.control.model.aliases.is_virtual_model",
             return_value=True,
         ):
             with self.assertRaises(UpstreamError) as raised:
@@ -113,9 +115,9 @@ class VirtualModelHttpTests(unittest.IsolatedAsyncioTestCase):
         with patch("app.control.model.aliases.get_config", return_value={
             "FREE": ["grok-4.3-console"],
         }), patch("app.platform.config.snapshot.get_config", return_value=_DummyConfig()), patch(
-            "app.products.openai.router._available_pools", new=fake_available_pools
+            "app.products.openai.router_support._available_pools", new=fake_available_pools
         ), patch(
-            "app.products.openai.router.chat_completions",
+            "app.products.openai.routes_chat.chat_completions",
             new=AsyncMock(side_effect=fake_chat_completions),
         ):
             response = await chat_completions_endpoint(

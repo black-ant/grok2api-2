@@ -4,7 +4,10 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from app.control.model import registry
-from app.products.openai.router import image_edits, list_models, router, videos_generations
+from app.products.openai.router import router
+from app.products.openai.routes_images import image_edits
+from app.products.openai.routes_models import list_models
+from app.products.openai.routes_videos import videos_generations
 from app.products.openai.schemas import VideoGenerationRequest
 
 
@@ -17,6 +20,46 @@ class _Request:
         return self.payload
 
 
+def _effective_routes(router):
+    """Flatten FastAPI ``include_router`` wrappers into route registrations.
+
+    FastAPI >= 0.138 stores included routers as nested nodes, so ``routes``
+    is no longer a flat list of APIRoute / APIWebSocketRoute objects.
+    """
+    registered = set()
+    websocket_paths = set()
+
+    def walk(container):
+        for route in getattr(container, "routes", []):
+            if route.__class__.__name__ == "_IncludedRouter":
+                for ctx in route.effective_candidates():
+                    if hasattr(ctx, "routes"):
+                        walk(ctx)
+                        continue
+                    starlette_route = getattr(ctx, "starlette_route", None)
+                    if starlette_route is not None:
+                        if starlette_route.__class__.__name__ == "APIWebSocketRoute":
+                            websocket_paths.add(starlette_route.path)
+                        else:
+                            for method in getattr(starlette_route, "methods", set()) or set():
+                                registered.add((starlette_route.path, method))
+                        continue
+                    path = getattr(ctx, "path", None)
+                    if path:
+                        for method in getattr(ctx, "methods", set()) or set():
+                            registered.add((path, method))
+                continue
+            path = getattr(route, "path", None)
+            if path:
+                for method in getattr(route, "methods", set()) or set():
+                    registered.add((path, method))
+                if route.__class__.__name__ == "APIWebSocketRoute":
+                    websocket_paths.add(path)
+
+    walk(router)
+    return registered, websocket_paths
+
+
 class ApiCompatibilityTests(unittest.IsolatedAsyncioTestCase):
     async def test_model_list_only_advertises_models_available_in_pool(self):
         request = _Request()
@@ -25,7 +68,7 @@ class ApiCompatibilityTests(unittest.IsolatedAsyncioTestCase):
             return frozenset({"basic"})
 
         with patch(
-            "app.products.openai.router._available_pools",
+            "app.products.openai.router_support._available_pools",
             new=fake_available_pools,
         ), patch("app.control.model.aliases.get_config", return_value={}):
             response = await list_models(request)
@@ -70,7 +113,7 @@ class ApiCompatibilityTests(unittest.IsolatedAsyncioTestCase):
             return frozenset({"basic", "super", "heavy"})
 
         with patch(
-            "app.products.openai.router._available_pools",
+            "app.products.openai.router_support._available_pools",
             new=fake_available_pools,
         ), patch("app.control.model.aliases.get_config", return_value={}):
             response = await list_models(request)
@@ -82,16 +125,7 @@ class ApiCompatibilityTests(unittest.IsolatedAsyncioTestCase):
         )
 
     def test_audio_and_voice_routes_are_registered(self):
-        registered = {
-            (route.path, method)
-            for route in router.routes
-            for method in getattr(route, "methods", set())
-        }
-        websocket_paths = {
-            route.path
-            for route in router.routes
-            if route.__class__.__name__ == "APIWebSocketRoute"
-        }
+        registered, websocket_paths = _effective_routes(router)
         self.assertIn(("/v1/audio/speech", "POST"), registered)
         self.assertIn(("/v1/audio/tasks", "POST"), registered)
         self.assertIn(("/v1/audio/transcriptions", "POST"), registered)
@@ -109,7 +143,7 @@ class ApiCompatibilityTests(unittest.IsolatedAsyncioTestCase):
             return frozenset({"basic", "super"})
 
         with patch(
-            "app.products.openai.router._available_pools",
+            "app.products.openai.router_support._available_pools",
             new=fake_available_pools,
         ), patch("app.control.model.aliases.get_config", return_value={}):
             response = await list_models(request, client_version="0.145.0")
@@ -122,7 +156,7 @@ class ApiCompatibilityTests(unittest.IsolatedAsyncioTestCase):
 
         cached_request = _Request(headers={"if-none-match": etag})
         with patch(
-            "app.products.openai.router._available_pools",
+            "app.products.openai.router_support._available_pools",
             new=fake_available_pools,
         ), patch("app.control.model.aliases.get_config", return_value={}):
             cached_response = await list_models(
@@ -145,7 +179,7 @@ class ApiCompatibilityTests(unittest.IsolatedAsyncioTestCase):
             spec=registry.get("grok-imagine-image-edit"),
         )
         with patch(
-            "app.products.openai.router._resolve_model_for_request",
+            "app.products.openai.router_support._resolve_model_for_request",
             new=AsyncMock(return_value=resolved),
         ), patch(
             "app.products.openai.images.edit",
@@ -176,7 +210,7 @@ class ApiCompatibilityTests(unittest.IsolatedAsyncioTestCase):
             ],
         )
         with patch(
-            "app.products.openai.router._resolve_model_for_request",
+            "app.products.openai.router_support._resolve_model_for_request",
             new=AsyncMock(return_value=resolved),
         ), patch(
             "app.products.openai.video.create_video",

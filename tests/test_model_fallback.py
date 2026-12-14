@@ -253,11 +253,10 @@ class ConsoleModelFallbackTests(unittest.IsolatedAsyncioTestCase):
 
         with patch.object(console_chat, "get_config", return_value=_Config(limit=1, retry_codes="")), patch.object(
             console_chat, "selection_max_retries", return_value=0
-        ), patch.object(
-            console_chat, "reserve_account", new=AsyncMock(side_effect=fake_reserve)
-        ), patch.object(
-            console_chat, "stream_console_chat", new=fake_stream
         ), patch(
+            "app.products.openai.console_chat_stream.reserve_account",
+            new=AsyncMock(side_effect=fake_reserve),
+        ), patch("app.products.openai.console_chat_stream.stream_console_chat", new=fake_stream), patch(
             "app.dataplane.account._directory", directory
         ):
             result = await console_chat.completions(
@@ -300,11 +299,10 @@ class ConsoleModelFallbackTests(unittest.IsolatedAsyncioTestCase):
 
         with patch.object(console_chat, "get_config", return_value=_Config(limit=1)), patch.object(
             console_chat, "selection_max_retries", return_value=0
-        ), patch.object(
-            console_chat, "reserve_account", new=AsyncMock(side_effect=fake_reserve)
-        ), patch.object(
-            console_chat, "stream_console_chat", new=fake_stream
         ), patch(
+            "app.products.openai.console_chat_stream.reserve_account",
+            new=AsyncMock(side_effect=fake_reserve),
+        ), patch("app.products.openai.console_chat_stream.stream_console_chat", new=fake_stream), patch(
             "app.dataplane.account._directory", directory
         ):
             result = await console_chat.completions(
@@ -349,11 +347,10 @@ class ConsoleModelFallbackTests(unittest.IsolatedAsyncioTestCase):
 
         with patch.object(console_chat, "get_config", return_value=_Config(limit=0, retry_codes="")), patch.object(
             console_chat, "selection_max_retries", return_value=1
-        ), patch.object(
-            console_chat, "reserve_account", new=AsyncMock(side_effect=fake_reserve)
-        ), patch.object(
-            console_chat, "stream_console_chat", new=fake_stream
         ), patch(
+            "app.products.openai.console_chat_stream.reserve_account",
+            new=AsyncMock(side_effect=fake_reserve),
+        ), patch("app.products.openai.console_chat_stream.stream_console_chat", new=fake_stream), patch(
             "app.dataplane.account._directory", directory
         ):
             result = await console_chat.completions(
@@ -398,11 +395,10 @@ class ConsoleModelFallbackTests(unittest.IsolatedAsyncioTestCase):
             console_chat, "get_config", return_value=_Config(limit=1, cooldown=10)
         ), patch.object(
             console_chat, "selection_max_retries", return_value=0
-        ), patch.object(
-            console_chat, "reserve_account", new=AsyncMock(side_effect=fake_reserve)
-        ), patch.object(
-            console_chat, "stream_console_chat", new=fake_stream
         ), patch(
+            "app.products.openai.console_chat_stream.reserve_account",
+            new=AsyncMock(side_effect=fake_reserve),
+        ), patch("app.products.openai.console_chat_stream.stream_console_chat", new=fake_stream), patch(
             "app.dataplane.account._directory", directory
         ):
             mark_rate_limited(first_model, 10, max_cooldown_sec=10)

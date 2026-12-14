@@ -28,7 +28,7 @@ from app.dataplane.reverse.protocol.xai_console_chat import (
 )
 from app.products._account_selection import reserve_account, selection_max_retries
 from app.products._model_fallback import note_model_failure, note_model_success
-from app.products.openai.chat import _configured_retry_codes, _should_retry_upstream
+from app.products._chat_shared import _configured_retry_codes, _should_retry_upstream
 
 
 def _sse(event: str, data: dict) -> str:

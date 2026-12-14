@@ -63,8 +63,10 @@ proxies:
         directory = ProxyDirectory()
 
         with (
+            patch("app.control.proxy._directory_load.get_config", return_value=config),
             patch("app.control.proxy.get_config", return_value=config),
             patch("app.control.proxy.get_proxy_bridge_manager", return_value=bridge),
+            patch("app.control.proxy._directory_load.get_proxy_bridge_manager", return_value=bridge),
             patch(
                 "app.control.proxy.get_proxy_directory",
                 new=AsyncMock(return_value=directory),
@@ -93,8 +95,10 @@ proxies:
         directory = ProxyDirectory()
 
         with (
+            patch('app.control.proxy._directory_load.get_config', return_value=config),
             patch('app.control.proxy.get_config', return_value=config),
             patch('app.control.proxy.get_proxy_bridge_manager', return_value=bridge),
+            patch('app.control.proxy._directory_load.get_proxy_bridge_manager', return_value=bridge),
             patch(
                 'app.control.proxy.get_proxy_directory',
                 new=AsyncMock(return_value=directory),
@@ -125,11 +129,11 @@ proxies:
 
         with (
             patch(
-                "app.products.web.admin.acquire_clash_proxy_lease",
+                "app.products.web.admin.debug_admin.acquire_clash_proxy_lease",
                 new=AsyncMock(return_value=(lease, "native")),
             ),
             patch(
-                "app.products.openai.router._resolve_model_for_request",
+                "app.products.openai.router_support._resolve_model_for_request",
                 new=AsyncMock(
                     return_value=SimpleNamespace(
                         model="grok-4.3",
@@ -166,7 +170,7 @@ proxies:
             return {"ok": True}
 
         with patch(
-            "app.products.openai.router._resolve_model_for_request",
+            "app.products.openai.router_support._resolve_model_for_request",
             new=AsyncMock(
                 return_value=SimpleNamespace(
                     model="grok-4.3",
@@ -206,7 +210,7 @@ proxies:
 
         with (
             patch(
-                "app.products.openai.router._resolve_model_for_request",
+                "app.products.openai.router_support._resolve_model_for_request",
                 new=AsyncMock(return_value=resolved),
             ),
             patch(

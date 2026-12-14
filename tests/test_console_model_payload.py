@@ -4,7 +4,7 @@ from app.control.proxy.models import ProxyLease
 from app.control.model import registry
 from app.dataplane.proxy.adapters.headers import build_console_headers
 from app.dataplane.reverse.protocol.xai_console_chat import build_console_payload
-from app.products.openai.router import _codex_model_catalog
+from app.products.openai.router_support import _codex_model_catalog
 
 
 class ConsoleModelPayloadTests(unittest.TestCase):

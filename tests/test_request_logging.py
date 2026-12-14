@@ -11,7 +11,7 @@ class RequestLoggingTests(unittest.TestCase):
         from pathlib import Path
 
         html = Path("app/statics/admin/request-logs.html").read_text(encoding="utf-8")
-        endpoint = Path("app/products/web/admin/__init__.py").read_text(encoding="utf-8")
+        endpoint = Path("app/products/web/admin/logs_admin.py").read_text(encoding="utf-8")
 
         self.assertIn('id="status-filter"', html)
         self.assertIn("status: statusFilter", html)
@@ -266,13 +266,12 @@ class ResponsesRoutingLogTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(responses_module, "get_config", return_value=_StubConfig()),
             patch.object(responses_module, "selection_max_retries", return_value=0),
-            patch.object(
-                responses_module,
-                "reserve_account",
+            patch(
+                "app.products.openai.responses_stream.reserve_account",
                 new=AsyncMock(side_effect=fake_reserve),
             ),
-            patch.object(responses_module, "_stream_chat", new=fake_stream),
-            patch.object(responses_module, "_fail_sync", new=AsyncMock()),
+            patch("app.products.openai.responses_stream._stream_chat", new=fake_stream),
+            patch("app.products.openai.responses_stream._fail_sync", new=AsyncMock()),
             patch("app.dataplane.account._directory", directory),
         ):
             stream = await responses_module.create(

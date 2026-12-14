@@ -8,13 +8,9 @@ Performance notes:
 """
 
 import asyncio
-import re
 from typing import TYPE_CHECKING
 
-import orjson
 from fastapi import APIRouter, Body, Depends, Query
-from fastapi.responses import Response
-from pydantic import BaseModel, RootModel
 
 from app.platform.errors import AppError, ErrorKind, ValidationError
 from app.platform.logging.logger import logger
@@ -23,7 +19,6 @@ from app.control.account.commands import (
     AccountPatch,
     AccountUpsert,
     BulkReplacePoolCommand,
-    ListAccountsQuery,
 )
 from app.control.account.enums import AccountStatus
 from app.control.account.state_machine import is_manageable
@@ -33,6 +28,28 @@ if TYPE_CHECKING:
     from app.control.account.repository import AccountRepository
 
 from . import get_refresh_svc, get_repo
+from .tokens_support import (  # noqa: F401
+    AddTokensRequest,
+    EditTokenRequest,
+    ReplacePoolRequest,
+    SaveTokensRequest,
+    TokenImportItem,
+    ToggleTokenDisabledRequest,
+    ToggleTokensDisabledRequest,
+    _account_ext,
+    _json,
+    _list_all_records,
+    _list_invalid_tokens,
+    _list_token_payloads,
+    _mask,
+    _parse_token_import_item,
+    _quota_brief,
+    _sanitize,
+    _sanitize_email,
+    _serialize_record,
+    _STRIP_RE,
+    _TOKEN_TRANS,
+)
 
 router = APIRouter(tags=["Admin - Tokens"])
 _background_tasks: set[asyncio.Task] = set()
@@ -41,128 +58,13 @@ _background_tasks: set[asyncio.Task] = set()
 # Token sanitisation
 # ---------------------------------------------------------------------------
 
-_TOKEN_TRANS = str.maketrans({
-    "\u2010": "-", "\u2011": "-", "\u2012": "-",
-    "\u2013": "-", "\u2014": "-", "\u2212": "-",
-    "\u00a0": " ", "\u2007": " ", "\u202f": " ",
-    "\u200b": "", "\u200c": "", "\u200d": "", "\ufeff": "",
-})
-_STRIP_RE = re.compile(r"\s+")
-
-
-def _sanitize(value: str) -> str:
-    tok = str(value or "").translate(_TOKEN_TRANS)
-    tok = _STRIP_RE.sub("", tok)
-    if tok.startswith("sso="):
-        tok = tok[4:]
-    return tok.encode("ascii", errors="ignore").decode("ascii")
-
-
-def _mask(token: str) -> str:
-    return f"{token[:8]}...{token[-8:]}" if len(token) > 20 else token
-
-
 # ---------------------------------------------------------------------------
 # Request models
 # ---------------------------------------------------------------------------
 
-class ReplacePoolRequest(BaseModel):
-    pool: str
-    tokens: list[str]
-    tags: list[str] = []
-
-
-class TokenImportItem(BaseModel):
-    token: str
-    email: str | None = None
-    tags: list[str] = []
-
-
-class AddTokensRequest(BaseModel):
-    tokens: list[str | TokenImportItem]
-    pool: str = "basic"
-    tags: list[str] = []
-
-
-class EditTokenRequest(BaseModel):
-    old_token: str
-    token: str
-    pool: str = "basic"
-
-
-class ToggleTokenDisabledRequest(BaseModel):
-    token: str
-    disabled: bool
-
-
-class ToggleTokensDisabledRequest(BaseModel):
-    tokens: list[str]
-    disabled: bool
-
-
-class SaveTokensRequest(RootModel[dict[str, list[str | TokenImportItem]]]):
-    """Bulk-save payload keyed by pool name."""
-
-
 # ---------------------------------------------------------------------------
 # Serialisation — zero-copy quota extraction
 # ---------------------------------------------------------------------------
-
-def _quota_brief(q: dict) -> dict:
-    """Extract {auto, fast, expert, heavy, console} with only remaining/total from stored quota dict."""
-    out = {}
-    for mode in ("auto", "fast", "expert", "heavy", "console"):
-        v = q.get(mode)
-        if isinstance(v, dict):
-            out[mode] = {
-                "remaining": int(v.get("remaining", 0) or 0),
-                "total": int(v.get("total", 0) or 0),
-            }
-    return out
-
-
-def _serialize_record(r) -> dict:
-    return {
-        "token":       r.token,
-        "email":       (r.ext or {}).get("email") or "",
-        "pool":        r.pool or "basic",
-        "status":      r.status,
-        "created_at":  r.created_at,
-        "quota":       _quota_brief(r.quota) if isinstance(r.quota, dict) else {},
-        "use_count":   r.usage_use_count or 0,
-        "fail_count":  r.usage_fail_count or 0,
-        "last_used_at": r.last_use_at,
-        "tags":        r.tags or [],
-    }
-
-
-def _json(data) -> Response:
-    """orjson fast-path response."""
-    return Response(content=orjson.dumps(data), media_type="application/json")
-
-
-def _sanitize_email(value: str | None) -> str:
-    return str(value or "").strip()
-
-
-def _parse_token_import_item(item: str | TokenImportItem | dict) -> tuple[str, str, list[str]]:
-    if isinstance(item, str):
-        token_part, sep, email_part = item.partition("|")
-        return _sanitize(token_part), _sanitize_email(email_part) if sep else "", []
-
-    td = item.model_dump() if isinstance(item, TokenImportItem) else dict(item or {})
-    token_val = str(td.get("token", ""))
-    token_part, sep, email_part = token_val.partition("|")
-    email_val = td.get("email")
-    if sep and not email_val:
-        email_val = email_part
-    tags = td.get("tags") or []
-    return _sanitize(token_part), _sanitize_email(email_val), tags if isinstance(tags, list) else []
-
-
-def _account_ext(email: str) -> dict:
-    return {"email": email} if email else {}
-
 
 def _fire_and_forget(coro) -> asyncio.Task:
     # Keep a strong reference so import maintenance tasks cannot disappear before completion.
@@ -179,7 +81,6 @@ def _fire_and_forget(coro) -> asyncio.Task:
     task.add_done_callback(_cleanup)
     return task
 
-
 def _schedule_auto_nsfw(
     repo: "AccountRepository",
     tokens: list[str],
@@ -191,41 +92,6 @@ def _schedule_auto_nsfw(
     unique_tokens = list(dict.fromkeys(tokens))
     _fire_and_forget(_enable_nsfw_imported(repo, unique_tokens))
 
-
-async def _list_all_records(repo: "AccountRepository") -> list:
-    items: list = []
-    page_num = 1
-    while True:
-        page = await repo.list_accounts(ListAccountsQuery(page=page_num, page_size=2000))
-        items.extend(page.items)
-        if page_num >= page.total_pages or not page.items:
-            break
-        page_num += 1
-    return items
-
-
-async def _list_token_payloads(repo: "AccountRepository") -> list[dict]:
-    fast_list = getattr(repo, "list_token_payloads", None)
-    if callable(fast_list):
-        return await fast_list()
-    return [_serialize_record(r) for r in await _list_all_records(repo)]
-
-
-async def _list_invalid_tokens(repo: "AccountRepository") -> list[str]:
-    fast_list = getattr(repo, "list_invalid_tokens", None)
-    if callable(fast_list):
-        return await fast_list()
-    return [
-        item["token"]
-        for item in await _list_token_payloads(repo)
-        if item.get("status") not in (
-            AccountStatus.ACTIVE.value,
-            AccountStatus.COOLING.value,
-            AccountStatus.DISABLED.value,
-        )
-    ]
-
-
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
@@ -234,7 +100,6 @@ async def _list_invalid_tokens(repo: "AccountRepository") -> list[str]:
 async def list_tokens(repo: "AccountRepository" = Depends(get_repo)):
     """Return flat token list."""
     return _json({"tokens": await _list_token_payloads(repo)})
-
 
 @router.post("/tokens")
 async def save_tokens(
@@ -273,7 +138,6 @@ async def save_tokens(
             auto_nsfw_enabled=auto_nsfw,
         ))
     return _json({"status": "success", "count": total_upserted})
-
 
 @router.post("/tokens/add")
 async def add_tokens(
@@ -330,7 +194,6 @@ async def add_tokens(
         "skipped": len(existing),
     })
 
-
 @router.delete("/tokens")
 async def delete_tokens(
     tokens: list[str] = Body(...),
@@ -343,7 +206,6 @@ async def delete_tokens(
     logger.info("admin tokens deleted: deleted_count={}", len(cleaned))
     return _json({"deleted": len(cleaned)})
 
-
 @router.delete("/tokens/invalid")
 async def delete_invalid_tokens(repo: "AccountRepository" = Depends(get_repo)):
     tokens = await _list_invalid_tokens(repo)
@@ -354,7 +216,6 @@ async def delete_invalid_tokens(repo: "AccountRepository" = Depends(get_repo)):
     await repo.delete_accounts(tokens)
     logger.info("admin invalid tokens deleted: deleted_count={}", len(tokens))
     return _json({"deleted": len(tokens)})
-
 
 @router.put("/tokens/edit")
 async def edit_token(
@@ -423,7 +284,6 @@ async def edit_token(
     logger.info("admin token replaced: previous_token={} current_token={} pool={}", _mask(old_token), _mask(new_token), pool)
     return _json({"status": "success", "token": new_token, "pool": pool})
 
-
 @router.post("/tokens/disabled")
 async def toggle_token_disabled(
     req: ToggleTokenDisabledRequest,
@@ -464,7 +324,6 @@ async def toggle_token_disabled(
     )])
     logger.info("admin token restored: token={}", _mask(token))
     return _json({"status": "success", "token": token, "disabled": False})
-
 
 @router.post("/tokens/disabled/batch")
 async def toggle_tokens_disabled(
@@ -528,7 +387,6 @@ async def toggle_tokens_disabled(
         },
     })
 
-
 @router.put("/tokens/pool")
 async def replace_pool(
     req: ReplacePoolRequest,
@@ -549,7 +407,6 @@ async def replace_pool(
         ))
     return _json({"pool": req.pool, "count": len(cleaned)})
 
-
 # ---------------------------------------------------------------------------
 # Fire-and-forget import refresh
 # ---------------------------------------------------------------------------
@@ -563,7 +420,6 @@ async def _refresh_imported(svc: "AccountRefreshService", tokens: list[str]) -> 
         logger.warning("admin import quota sync failed: token_count={} error={}", len(tokens), exc)
         return False
 
-
 async def _refresh_then_auto_nsfw(
     svc: "AccountRefreshService",
     repo: "AccountRepository",
@@ -574,7 +430,6 @@ async def _refresh_then_auto_nsfw(
     unique_tokens = list(dict.fromkeys(tokens))
     if await _refresh_imported(svc, unique_tokens):
         _schedule_auto_nsfw(repo, unique_tokens, enabled=auto_nsfw_enabled)
-
 
 async def _enable_nsfw_imported(repo: "AccountRepository", tokens: list[str]) -> None:
     from app.products.web.admin.batch import _concurrency, _nsfw_one

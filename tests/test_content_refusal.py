@@ -88,7 +88,7 @@ class RefusalClassificationTests(unittest.TestCase):
         )
 
     def test_refusal_does_not_retry_even_when_403_is_retryable(self):
-        from app.products.openai.chat import _should_retry_upstream
+        from app.products._chat_shared import _should_retry_upstream
 
         refusal = _error(403, REFUSAL_BODY)
         self.assertFalse(_should_retry_upstream(refusal, frozenset({403})))

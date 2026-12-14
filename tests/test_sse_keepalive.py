@@ -109,7 +109,7 @@ class RouterWiringTests(unittest.IsolatedAsyncioTestCase):
     async def test_chat_sse_commits_to_stream_after_idle_upstream(self):
         from fastapi.responses import StreamingResponse
 
-        from app.products.openai.router import _sse_response_or_error
+        from app.products.openai.routes_chat import _sse_response_or_error
 
         async def source():
             await asyncio.sleep(0.05)
@@ -127,7 +127,7 @@ class RouterWiringTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(chunks[-1], "data: real\n\n")
 
     async def test_responses_sse_emits_keepalive_frames(self):
-        from app.products.openai.router import _safe_sse_responses
+        from app.products.openai.routes_responses import _safe_sse_responses
 
         async def source():
             await asyncio.sleep(0.04)

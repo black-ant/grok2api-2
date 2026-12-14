@@ -22,6 +22,13 @@ from ..models import (
 from redis.asyncio import Redis
 
 from ..quota_defaults import default_quota_set
+from ._console_rules import (
+    console_reset_payload,
+    is_console_window_expired,
+    should_recover_console_account,
+    strip_expired_marks,
+)
+from ._redis_codec import hash_field, hash_to_record, record_to_hash
 
 _KEY_REV      = "accounts:rev"
 _KEY_RECORD   = "accounts:record:{token}"
@@ -49,80 +56,6 @@ class RedisAccountRepository:
     # ------------------------------------------------------------------
     # Serialisation helpers
     # ------------------------------------------------------------------
-
-    @staticmethod
-    def _to_hash(record: AccountRecord, revision: int) -> dict[str, str]:
-        qs = record.quota_set()
-        return {
-            "pool":             record.pool,
-            "status":           record.status.value,
-            "created_at":       str(record.created_at),
-            "updated_at":       str(record.updated_at),
-            "tags":             json.dumps(record.tags),
-            "quota_auto":       json.dumps(qs.auto.to_dict()),
-            "quota_fast":       json.dumps(qs.fast.to_dict()),
-            "quota_expert":     json.dumps(qs.expert.to_dict()),
-            "quota_heavy":      json.dumps(qs.heavy.to_dict()) if qs.heavy else "{}",
-            "quota_grok_4_3":   json.dumps(qs.grok_4_3.to_dict()) if qs.grok_4_3 else "{}",
-            "quota_console":    json.dumps(qs.console.to_dict()) if qs.console else "{}",
-            "usage_use_count":  str(record.usage_use_count),
-            "usage_fail_count": str(record.usage_fail_count),
-            "usage_sync_count": str(record.usage_sync_count),
-            "last_use_at":      str(record.last_use_at or ""),
-            "last_fail_at":     str(record.last_fail_at or ""),
-            "last_fail_reason": record.last_fail_reason or "",
-            "last_sync_at":     str(record.last_sync_at or ""),
-            "last_clear_at":    str(record.last_clear_at or ""),
-            "state_reason":     record.state_reason or "",
-            "deleted_at":       str(record.deleted_at or ""),
-            "ext":              json.dumps(record.ext),
-            "revision":         str(revision),
-        }
-
-    @staticmethod
-    def _from_hash(token: str, h: dict[bytes | str, bytes | str]) -> AccountRecord:
-        def _s(k: str) -> str:
-            v = h.get(k) or h.get(k.encode())
-            return v.decode() if isinstance(v, bytes) else (v or "")
-
-        def _i(k: str) -> int | None:
-            v = _s(k)
-            return int(v) if v else None
-
-        return AccountRecord.model_validate({
-            "token":            token,
-            "pool":             _s("pool") or "basic",
-            "status":           _s("status") or "active",
-            "created_at":       _i("created_at") or now_ms(),
-            "updated_at":       _i("updated_at") or now_ms(),
-            "tags":             json.loads(_s("tags") or "[]"),
-            "quota":            {
-                "auto":   json.loads(_s("quota_auto")   or "{}"),
-                "fast":   json.loads(_s("quota_fast")   or "{}"),
-                "expert": json.loads(_s("quota_expert") or "{}"),
-                **({
-                    "heavy": json.loads(_s("quota_heavy"))
-                } if _s("quota_heavy") and _s("quota_heavy") != "{}" else {}),
-                **({
-                    "grok_4_3": json.loads(_s("quota_grok_4_3"))
-                } if _s("quota_grok_4_3") and _s("quota_grok_4_3") != "{}" else {}),
-                **({
-                    "console": json.loads(_s("quota_console"))
-                } if _s("quota_console") and _s("quota_console") != "{}" else {}),
-            },
-            "usage_use_count":  int(_s("usage_use_count")  or 0),
-            "usage_fail_count": int(_s("usage_fail_count") or 0),
-            "usage_sync_count": int(_s("usage_sync_count") or 0),
-            "last_use_at":      _i("last_use_at"),
-            "last_fail_at":     _i("last_fail_at"),
-            "last_fail_reason": _s("last_fail_reason") or None,
-            "last_sync_at":     _i("last_sync_at"),
-            "last_clear_at":    _i("last_clear_at"),
-            "state_reason":     _s("state_reason") or None,
-            "deleted_at":       _i("deleted_at"),
-            "ext":              json.loads(_s("ext") or "{}"),
-            "revision":         int(_s("revision") or 0),
-        })
 
     # ------------------------------------------------------------------
     # Revision management
@@ -155,7 +88,7 @@ class RedisAccountRepository:
             h = await self._r.hgetall(key)
             if not h:
                 continue
-            record = self._from_hash(token, h)
+            record = hash_to_record(token, h)
             if not record.is_deleted():
                 items.append(record)
         return RuntimeSnapshot(revision=rev, items=items)
@@ -192,7 +125,7 @@ class RedisAccountRepository:
             if not h:
                 deleted.append(token)
                 continue
-            record = self._from_hash(token, h)
+            record = hash_to_record(token, h)
             if record.is_deleted():
                 deleted.append(token)
             else:
@@ -231,7 +164,7 @@ class RedisAccountRepository:
                 updated_at = ts,
             )
             key = _record_key(token)
-            await self._r.hset(key, mapping=self._to_hash(record, rev))
+            await self._r.hset(key, mapping=record_to_hash(record, rev))
             await self._r.sadd(_pool_key(pool), token)
             await self._r.zadd(_KEY_REV_LOG, {token: rev})
             count += 1
@@ -251,7 +184,7 @@ class RedisAccountRepository:
             h = await self._r.hgetall(key)
             if not h:
                 continue
-            record = self._from_hash(patch.token, h)
+            record = hash_to_record(patch.token, h)
 
             updates: dict[str, str] = {
                 "updated_at": str(ts),
@@ -371,7 +304,7 @@ class RedisAccountRepository:
             hashes = await pipe.execute()
         for token, h in zip(tokens, hashes, strict=True):
             if h:
-                results.append(self._from_hash(token, h))
+                results.append(hash_to_record(token, h))
         return results
 
     async def list_accounts(
@@ -385,7 +318,7 @@ class RedisAccountRepository:
             h = await self._r.hgetall(key)
             if not h:
                 continue
-            r = self._from_hash(token, h)
+            r = hash_to_record(token, h)
             if not query.include_deleted and r.is_deleted():
                 continue
             if query.pool and r.pool != query.pool:
@@ -431,69 +364,35 @@ class RedisAccountRepository:
         )
 
     async def reset_expired_console_windows(self) -> int:
-        """Python 实现 console 窗口过期重置（Redis 无 SQL）。
+        """Reset stale console windows to defaults (Redis has no SQL).
 
-        与 SQL 后端 (local.py / sql.py) 语义一致：
-        1. 老条件：remaining<=0 且 (reset_at IS NULL 或已过期) → 配额耗尽恢复
-        2. 新条件 (M6)：reset_at 已过期（即使 remaining>0）→ 异常数据归位
-        仅处理 status='active' 且未删除的账号。
+        The predicate comes from :mod:`._console_rules` — the same definition
+        the SQL backends render into their WHERE clause.
         """
-        from ..quota_defaults import BASIC_CONSOLE_LIMIT, BASIC_CONSOLE_WINDOW_SECONDS
-
         now = now_ms()
-        reset_payload = {
-            "remaining": BASIC_CONSOLE_LIMIT,
-            "total": BASIC_CONSOLE_LIMIT,
-            "window_seconds": BASIC_CONSOLE_WINDOW_SECONDS,
-            "reset_at": None,
-            "synced_at": now,
-            "source": 0,
-        }
-        reset_json = json.dumps(reset_payload)
+        reset_json = json.dumps(console_reset_payload(now))
 
-        # 扫描所有账号 hash key
-        keys: list[str] = []
-        async for k in self._r.scan_iter("accounts:record:*"):
-            keys.append(k.decode() if isinstance(k, bytes) else k)
-        if not keys:
-            return 0
-
-        # 找出符合重置条件的账号
         to_reset: list[str] = []
-        for key in keys:
-            h = await self._r.hgetall(key)
+        async for key in self._r.scan_iter("accounts:record:*"):
+            key_s = key.decode() if isinstance(key, bytes) else key
+            h = await self._r.hgetall(key_s)
             if not h:
                 continue
-
-            def _bget(k: str) -> str:
-                v = h.get(k) or h.get(k.encode())
-                return v.decode() if isinstance(v, bytes) else (v or "")
-
-            status = _bget("status")
-            deleted = _bget("deleted_at")
-            if status != "active" or deleted:
+            if hash_field(h, "status") != AccountStatus.ACTIVE.value:
                 continue
-            qc_raw = _bget("quota_console")
-            if not qc_raw or qc_raw == "{}":
+            if hash_field(h, "deleted_at"):
                 continue
+            quota_raw = hash_field(h, "quota_console")
             try:
-                qc = json.loads(qc_raw)
+                quota = json.loads(quota_raw) if quota_raw else {}
             except (ValueError, TypeError):
                 continue
-            remaining = int(qc.get("remaining") or 0)
-            reset_at = qc.get("reset_at")
-            reset_at_int = int(reset_at) if reset_at is not None else None
-
-            cond_old = remaining <= 0 and (reset_at_int is None or reset_at_int < now)
-            cond_new = reset_at_int is not None and reset_at_int < now
-            if cond_old or cond_new:
-                token = key.split(":", 2)[-1]
-                to_reset.append(token)
+            if is_console_window_expired(quota, now):
+                to_reset.append(key_s.split(":", 2)[-1])
 
         if not to_reset:
             return 0
 
-        # 批量写入 + 记录 revision
         rev = await self._bump_revision()
         for token in to_reset:
             await self._r.hset(_record_key(token), mapping={
@@ -507,67 +406,32 @@ class RedisAccountRepository:
     async def recover_console_expired_accounts(self) -> int:
         """Auto-recover console 429 EXPIRED accounts with successful history.
 
-        Conditions:
-        - status = 'expired'
-        - state_reason = 'console_429_threshold_exceeded'
-        - usage_use_count > 5
-        - ext.expired_at <= now - 1 hour
+        Conditions live in :mod:`._console_rules` (single source of truth).
         """
         now = now_ms()
-        recovery_threshold = now - 3600 * 1000
-
-        # 扫描所有账号
-        keys: list[str] = []
-        async for k in self._r.scan_iter("accounts:record:*"):
-            keys.append(k.decode() if isinstance(k, bytes) else k)
-        if not keys:
-            return 0
 
         to_recover: list[tuple[str, dict]] = []
-        for key in keys:
-            h = await self._r.hgetall(key)
+        async for key in self._r.scan_iter("accounts:record:*"):
+            key_s = key.decode() if isinstance(key, bytes) else key
+            h = await self._r.hgetall(key_s)
             if not h:
                 continue
-
-            def _bget(k: str) -> str:
-                v = h.get(k) or h.get(k.encode())
-                return v.decode() if isinstance(v, bytes) else (v or "")
-
-            status = _bget("status")
-            deleted = _bget("deleted_at")
-            state_reason = _bget("state_reason")
-            if (
-                status != "expired"
-                or deleted
-                or state_reason != "console_429_threshold_exceeded"
-            ):
-                continue
-            try:
-                use_count = int(_bget("usage_use_count") or 0)
-            except (ValueError, TypeError):
-                continue
-            if use_count <= 5:
-                continue
-            ext_raw = _bget("ext")
+            ext_raw = hash_field(h, "ext")
             try:
                 ext = json.loads(ext_raw) if ext_raw else {}
             except (ValueError, TypeError):
                 ext = {}
-            expired_at = ext.get("expired_at")
-            if expired_at is None:
+            if not should_recover_console_account(
+                status=hash_field(h, "status"),
+                deleted_at=hash_field(h, "deleted_at"),
+                state_reason=hash_field(h, "state_reason"),
+                use_count=hash_field(h, "usage_use_count"),
+                ext=ext,
+                now=now,
+            ):
                 continue
-            try:
-                expired_at_int = int(expired_at)
-            except (ValueError, TypeError):
-                continue
-            if expired_at_int > recovery_threshold:
-                continue
-            # 清理 EXPIRED 相关字段
-            for k in ("expired_at", "expired_reason",
-                      "console_429_count", "console_429_last_at"):
-                ext.pop(k, None)
-            token = key.split(":", 2)[-1]
-            to_recover.append((token, ext))
+            token = key_s.split(":", 2)[-1]
+            to_recover.append((token, strip_expired_marks(ext)))
 
         if not to_recover:
             return 0

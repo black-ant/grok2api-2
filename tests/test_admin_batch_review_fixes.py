@@ -11,6 +11,7 @@ import orjson
 from app.control.account.enums import AccountStatus
 from app.control.account.models import AccountRecord
 from app.control.account.refresh import RefreshResult
+from app.control.account.backends._redis_codec import record_to_hash
 from app.control.account.backends.redis import RedisAccountRepository
 from app.platform.errors import ValidationError
 from app.products.web.admin.batch import BatchRequest, batch_refresh
@@ -67,7 +68,7 @@ class _Redis:
     def __init__(self) -> None:
         active = AccountRecord(token="active-token", status=AccountStatus.ACTIVE)
         self.hashes = {
-            "accounts:record:active-token": RedisAccountRepository._to_hash(active, revision=7),
+            "accounts:record:active-token": record_to_hash(active, revision=7),
         }
         self.pipeline_count = 0
         self.hgetall_count = 0
@@ -164,16 +165,16 @@ class AdminBatchReviewFixTests(unittest.IsolatedAsyncioTestCase):
         )
 
         with (
-            patch("app.products.web.admin.config", fake_config),
+            patch("app.products.web.admin.models_admin.config", fake_config),
             patch(
-                "app.products.web.admin.model_aliases.alias_config_map",
+                "app.products.web.admin.models_admin.model_aliases.alias_config_map",
                 side_effect=lambda: deepcopy(state),
             ),
             patch(
-                "app.products.web.admin.model_aliases.normalize_alias_config",
+                "app.products.web.admin.models_admin.model_aliases.normalize_alias_config",
                 side_effect=lambda value: deepcopy(value),
             ),
-            patch("app.products.web.admin.model_aliases.reset_runtime_state"),
+            patch("app.products.web.admin.models_admin.model_aliases.reset_runtime_state"),
         ):
             first = await append_model_mapping(
                 ModelMappingAppendRequest(alias="FREE", model="first-model")
@@ -211,16 +212,16 @@ class AdminBatchReviewFixTests(unittest.IsolatedAsyncioTestCase):
         )
 
         with (
-            patch("app.products.web.admin.config", fake_config),
+            patch("app.products.web.admin.models_admin.config", fake_config),
             patch(
-                "app.products.web.admin.model_aliases.alias_config_map",
+                "app.products.web.admin.models_admin.model_aliases.alias_config_map",
                 side_effect=lambda: deepcopy(state),
             ),
             patch(
-                "app.products.web.admin.model_aliases.normalize_alias_config",
+                "app.products.web.admin.models_admin.model_aliases.normalize_alias_config",
                 side_effect=lambda value: deepcopy(value),
             ),
-            patch("app.products.web.admin.model_aliases.reset_runtime_state"),
+            patch("app.products.web.admin.models_admin.model_aliases.reset_runtime_state"),
         ):
             result = await append_model_mapping(
                 ModelMappingAppendRequest(alias="CUSTOM", model="unregistered-model")

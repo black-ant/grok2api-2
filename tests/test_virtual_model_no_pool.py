@@ -2,7 +2,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from app.products.openai.router import ChatCompletionRequest, chat_completions_endpoint
+from app.products.openai.routes_chat import chat_completions_endpoint
+from app.products.openai.schemas import ChatCompletionRequest
 
 
 class _RequestState(SimpleNamespace):
@@ -39,11 +40,11 @@ class VirtualModelNoPoolTests(unittest.IsolatedAsyncioTestCase):
             }),
             patch('app.platform.config.snapshot.get_config', return_value=_DummyConfig()),
             patch(
-                'app.products.openai.router._available_pools',
+                'app.products.openai.router_support._available_pools',
                 new=fake_available_pools,
             ),
             patch(
-                'app.products.openai.router.chat_completions',
+                'app.products.openai.routes_chat.chat_completions',
                 new=AsyncMock(side_effect=fake_chat_completions),
             ),
         ):

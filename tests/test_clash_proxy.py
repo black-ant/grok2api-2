@@ -26,6 +26,7 @@ from app.control.proxy.speedtest import (
     test_clash_candidate as run_clash_candidate,
 )
 from app.products.web.admin import proxy as admin_proxy
+from app.products.web.admin import proxy_admin_support
 
 
 class ClashProxyParserTests(unittest.TestCase):
@@ -184,7 +185,11 @@ proxies:
 
         with (
             patch.object(admin_proxy, "config", fake_config),
+
+            patch.object(proxy_admin_support, "config", fake_config),
             patch.object(admin_proxy, "get_proxy_bridge_manager", return_value=bridge),
+
+            patch.object(proxy_admin_support, "get_proxy_bridge_manager", return_value=bridge),
         ):
             parsed = await admin_proxy.parse_clash(
                 admin_proxy.ClashParseRequest(yaml=ClashProxyParserTests.sample_yaml)
@@ -224,7 +229,11 @@ proxies:
 
         with (
             patch.object(admin_proxy, "config", fake_config),
+
+            patch.object(proxy_admin_support, "config", fake_config),
             patch.object(admin_proxy, "get_proxy_bridge_manager", return_value=bridge),
+
+            patch.object(proxy_admin_support, "get_proxy_bridge_manager", return_value=bridge),
         ):
             await admin_proxy.parse_clash(
                 admin_proxy.ClashParseRequest(yaml=ClashProxyParserTests.sample_yaml)
@@ -252,7 +261,11 @@ proxies:
 
         with (
             patch.object(admin_proxy, "config", fake_config),
+
+            patch.object(proxy_admin_support, "config", fake_config),
             patch.object(admin_proxy, "get_proxy_bridge_manager", return_value=bridge),
+
+            patch.object(proxy_admin_support, "get_proxy_bridge_manager", return_value=bridge),
         ):
             payload = await admin_proxy.apply_clash(
                 admin_proxy.ClashApplyRequest(
@@ -281,7 +294,11 @@ proxies:
 
         with (
             patch.object(admin_proxy, "config", fake_config),
+
+            patch.object(proxy_admin_support, "config", fake_config),
             patch.object(admin_proxy, "get_proxy_bridge_manager", return_value=bridge),
+
+            patch.object(proxy_admin_support, "get_proxy_bridge_manager", return_value=bridge),
         ):
             payload = await admin_proxy.apply_clash(
                 admin_proxy.ClashApplyRequest(
@@ -309,7 +326,11 @@ proxies:
 
         with (
             patch.object(admin_proxy, "config", fake_config),
+
+            patch.object(proxy_admin_support, "config", fake_config),
             patch.object(admin_proxy, "get_proxy_bridge_manager", return_value=bridge),
+
+            patch.object(proxy_admin_support, "get_proxy_bridge_manager", return_value=bridge),
         ):
             await admin_proxy.apply_clash(
                 admin_proxy.ClashApplyRequest(
@@ -335,12 +356,18 @@ proxies:
         bridge = _FakeAdminBridge()
         with (
             patch.object(admin_proxy, "config", fake_config),
+
+            patch.object(proxy_admin_support, "config", fake_config),
             patch.object(admin_proxy, "get_proxy_bridge_manager", return_value=bridge),
+
+            patch.object(proxy_admin_support, "get_proxy_bridge_manager", return_value=bridge),
+
             patch.object(
-                admin_proxy,
+                proxy_admin_support,
                 "speedtest_config",
                 return_value=("https://example.com", 2.0, False, 1),
             ),
+
             patch.object(
                 admin_proxy,
                 "test_clash_candidates",
@@ -369,12 +396,18 @@ proxies:
         bridge = _FakeAdminBridge()
         with (
             patch.object(admin_proxy, "config", fake_config),
+
+            patch.object(proxy_admin_support, "config", fake_config),
             patch.object(admin_proxy, "get_proxy_bridge_manager", return_value=bridge),
+
+            patch.object(proxy_admin_support, "get_proxy_bridge_manager", return_value=bridge),
+
             patch.object(
-                admin_proxy,
+                proxy_admin_support,
                 "speedtest_config",
                 return_value=("https://example.com", 2.0, False, 1),
             ),
+
             patch.object(
                 admin_proxy,
                 "test_clash_candidates",
@@ -422,12 +455,18 @@ proxies:
         bridge = _FakeAdminBridge()
         with (
             patch.object(admin_proxy, "config", fake_config),
+
+            patch.object(proxy_admin_support, "config", fake_config),
             patch.object(admin_proxy, "get_proxy_bridge_manager", return_value=bridge),
+
+            patch.object(proxy_admin_support, "get_proxy_bridge_manager", return_value=bridge),
+
             patch.object(
-                admin_proxy,
+                proxy_admin_support,
                 "speedtest_config",
                 return_value=("https://example.com", 2.0, False, 1),
             ),
+
             patch.object(admin_proxy, "iter_clash_candidate_results", fake_results),
         ):
             response = await admin_proxy.stream_clash_test(
@@ -494,12 +533,18 @@ proxies:
         bridge = _PoolBridge()
         with (
             patch.object(admin_proxy, "config", fake_config),
+
+            patch.object(proxy_admin_support, "config", fake_config),
             patch.object(admin_proxy, "get_proxy_bridge_manager", return_value=bridge),
+
+            patch.object(proxy_admin_support, "get_proxy_bridge_manager", return_value=bridge),
+
             patch.object(
-                admin_proxy,
+                proxy_admin_support,
                 "speedtest_config",
                 return_value=("https://example.com", 2.0, False, 1),
             ),
+
             patch.object(admin_proxy, "iter_clash_candidate_results", fake_results),
         ):
             response = await admin_proxy.stream_clash_test(
@@ -553,12 +598,18 @@ proxies:
         bridge = _PoolBridge()
         with (
             patch.object(admin_proxy, "config", fake_config),
+
+            patch.object(proxy_admin_support, "config", fake_config),
             patch.object(admin_proxy, "get_proxy_bridge_manager", return_value=bridge),
+
+            patch.object(proxy_admin_support, "get_proxy_bridge_manager", return_value=bridge),
+
             patch.object(
-                admin_proxy,
+                proxy_admin_support,
                 "speedtest_config",
                 return_value=("https://example.com", 2.0, False, 1),
             ),
+
             patch.object(admin_proxy, "iter_clash_candidate_results", fake_results),
         ):
             response = await admin_proxy.stream_clash_test(
@@ -692,7 +743,7 @@ class ClashProxyRuntimeTests(unittest.IsolatedAsyncioTestCase):
     async def test_request_proxy_override_is_scoped_to_one_lease(self):
         fake_config = _FakeProxyConfig()
         directory = ProxyDirectory()
-        with patch("app.control.proxy.get_config", return_value=fake_config):
+        with (patch("app.control.proxy._directory_load.get_config", return_value=fake_config), patch("app.control.proxy.get_config", return_value=fake_config)):
             await directory.load()
             selected = await directory.acquire(
                 proxy_url_override="http://selected.example.com:8081"
@@ -707,7 +758,7 @@ class ClashProxyRuntimeTests(unittest.IsolatedAsyncioTestCase):
     async def test_enabled_clash_overrides_and_disabled_clash_restores_egress(self):
         fake_config = _FakeProxyConfig()
         directory = ProxyDirectory()
-        with patch("app.control.proxy.get_config", return_value=fake_config):
+        with (patch("app.control.proxy._directory_load.get_config", return_value=fake_config), patch("app.control.proxy.get_config", return_value=fake_config)):
             await directory.load()
             self.assertEqual(directory.nodes[0].proxy_url, "socks5://127.0.0.1:7891")
 
@@ -740,8 +791,10 @@ class ClashProxyRuntimeTests(unittest.IsolatedAsyncioTestCase):
         bridge = _FakeBridgeManager()
         directory = ProxyDirectory()
         with (
+            patch("app.control.proxy._directory_load.get_config", return_value=fake_config),
             patch("app.control.proxy.get_config", return_value=fake_config),
             patch("app.control.proxy.get_proxy_bridge_manager", return_value=bridge),
+            patch("app.control.proxy._directory_load.get_proxy_bridge_manager", return_value=bridge),
         ):
             await directory.load()
 
@@ -777,8 +830,10 @@ class ClashProxyRuntimeTests(unittest.IsolatedAsyncioTestCase):
         bridge = _FakePoolBridge()
         directory = ProxyDirectory()
         with (
+            patch("app.control.proxy._directory_load.get_config", return_value=fake_config),
             patch("app.control.proxy.get_config", return_value=fake_config),
             patch("app.control.proxy.get_proxy_bridge_manager", return_value=bridge),
+            patch("app.control.proxy._directory_load.get_proxy_bridge_manager", return_value=bridge),
         ):
             await directory.load()
 

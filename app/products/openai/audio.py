@@ -27,7 +27,7 @@ from app.dataplane.reverse.transport.console_media import (
 from app.dataplane.reverse.transport.websocket import WebSocketClient, WebSocketConnection
 from app.platform.config.snapshot import get_config
 from app.platform.errors import RateLimitError, ValidationError
-from app.products.openai.chat import _fail_sync, _feedback_kind, _quota_sync
+from app.products._chat_shared import _fail_sync, _feedback_kind, _quota_sync
 
 
 _OPENAI_VOICES = {

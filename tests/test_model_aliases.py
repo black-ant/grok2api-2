@@ -3,6 +3,7 @@ import unittest
 from unittest.mock import patch
 
 from app.control.model import aliases
+from app.control.model import alias_selection
 from app.control.model import cooldown
 from app.control.model.cooldown import mark_model_success, mark_rate_limited, reset_rate_limits
 from app.control.model import registry
@@ -336,7 +337,7 @@ class ModelAliasesTests(unittest.TestCase):
         clock = [0.0]
         with (
             patch.object(aliases, "get_config", return_value=config),
-            patch.object(aliases, "monotonic", side_effect=lambda: clock[0]),
+            patch.object(alias_selection, "monotonic", side_effect=lambda: clock[0]),
         ):
             initial = aliases.resolve("FREE")
             clock[0] = 100.0
@@ -362,7 +363,7 @@ class ModelAliasesTests(unittest.TestCase):
         clock = [0.0]
         with (
             patch.object(aliases, "get_config", return_value=config),
-            patch.object(aliases, "monotonic", side_effect=lambda: clock[0]),
+            patch.object(alias_selection, "monotonic", side_effect=lambda: clock[0]),
         ):
             initial = aliases.resolve("FREE")
             aliases.demote_model("grok-4.3-console")
@@ -430,7 +431,7 @@ class ModelAliasesTests(unittest.TestCase):
         clock = [0.0]
         with (
             patch.object(aliases, "get_config", return_value=config),
-            patch.object(aliases, "monotonic", side_effect=lambda: clock[0]),
+            patch.object(alias_selection, "monotonic", side_effect=lambda: clock[0]),
             patch.object(cooldown, "monotonic", side_effect=lambda: clock[0]),
         ):
             head = aliases.resolve("FREE")

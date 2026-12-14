@@ -168,25 +168,23 @@ async def lifespan(app: FastAPI):
     _SYNC_ACTIVE_INTERVAL = int(os.getenv("ACCOUNT_SYNC_ACTIVE_INTERVAL", "3"))
     _SYNC_IDLE_AFTER = 5  # consecutive empty polls before returning to idle pace
 
-    async def _sync_loop() -> None:
-        idle_streak = 0
-        while True:
-            interval = (
-                _SYNC_ACTIVE_INTERVAL
-                if idle_streak < _SYNC_IDLE_AFTER
-                else _SYNC_IDLE_INTERVAL
-            )
-            await asyncio.sleep(interval)
-            try:
-                changed = await directory.sync_if_changed()
-                idle_streak = 0 if changed else min(idle_streak + 1, _SYNC_IDLE_AFTER)
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:
-                logger.debug("account directory sync error: error={}", exc)
-                idle_streak = _SYNC_IDLE_AFTER  # back off on errors
+    from app.platform.startup.loops import (
+        cancel_tasks,
+        console_recovery_loop,
+        console_reset_loop,
+        deleted_cleanup_settings,
+        directory_sync_loop,
+    )
 
-    sync_task = asyncio.create_task(_sync_loop(), name="account-dir-sync")
+    sync_task = asyncio.create_task(
+        directory_sync_loop(
+            directory,
+            idle_interval=_SYNC_IDLE_INTERVAL,
+            active_interval=_SYNC_ACTIVE_INTERVAL,
+            idle_after=_SYNC_IDLE_AFTER,
+        ),
+        name="account-dir-sync",
+    )
 
     # 4. Account refresh scheduler — only the leader worker.
     #    Uses an advisory file lock so exactly one process runs the heavy
@@ -248,54 +246,39 @@ async def lifespan(app: FastAPI):
     # 6. Console 配额窗口自动重置任务（轻量巡检，每30秒扫描一次过期窗口）
     _CONSOLE_RESET_INTERVAL = 30  # 秒
 
-    async def _console_reset_loop() -> None:
-        while True:
-            await asyncio.sleep(_CONSOLE_RESET_INTERVAL)
-            try:
-                await refresh_svc.reset_expired_console_windows()
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:
-                logger.debug("console quota reset loop error: error={}", exc)
-
-    console_reset_task = asyncio.create_task(
-        _console_reset_loop(), name="console-quota-reset"
-    ) if is_leader else None
+    console_reset_task = (
+        asyncio.create_task(
+            console_reset_loop(refresh_svc, interval=_CONSOLE_RESET_INTERVAL),
+            name="console-quota-reset",
+        )
+        if is_leader
+        else None
+    )
 
     # 7. Console 429 EXPIRED 账号自动恢复任务（每10分钟巡检一次）
     # 恢复条件：状态 EXPIRED + 原因 console_429_threshold_exceeded
     #          + usage_use_count > 5 + expired_at <= now - 1小时
     _CONSOLE_RECOVERY_INTERVAL = 600  # 10 分钟
 
-    async def _console_recovery_loop() -> None:
-        while True:
-            await asyncio.sleep(_CONSOLE_RECOVERY_INTERVAL)
-            try:
-                await refresh_svc.recover_console_expired_accounts()
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:
-                logger.debug("console expired recovery loop error: error={}", exc)
+    console_recovery_task = (
+        asyncio.create_task(
+            console_recovery_loop(refresh_svc, interval=_CONSOLE_RECOVERY_INTERVAL),
+            name="console-expired-recovery",
+        )
+        if is_leader
+        else None
+    )
 
-    console_recovery_task = asyncio.create_task(
-        _console_recovery_loop(), name="console-expired-recovery"
-    ) if is_leader else None
-
-    def _deleted_cleanup_settings() -> dict[str, object]:
-        return {
-            "retention_days": max(
-                0,
-                _config.get_int("account.cleanup.deleted_retention_days", 7),
+    deleted_cleanup_task = (
+        asyncio.create_task(
+            run_daily_deleted_account_cleanup(
+                repo, lambda: deleted_cleanup_settings(_config)
             ),
-            "run_at": _config.get_str("account.cleanup.run_at", "03:30"),
-            "batch_size": max(1, _config.get_int("account.cleanup.batch_size", 5000)),
-            "vacuum": _config.get_bool("account.cleanup.vacuum", False),
-        }
-
-    deleted_cleanup_task = asyncio.create_task(
-        run_daily_deleted_account_cleanup(repo, _deleted_cleanup_settings),
-        name="deleted-account-cleanup",
-    ) if is_leader else None
+            name="deleted-account-cleanup",
+        )
+        if is_leader
+        else None
+    )
 
     logger.info("application startup completed")
     yield
@@ -304,29 +287,12 @@ async def lifespan(app: FastAPI):
     # Shutdown
     # -----------
     logger.info("application shutdown started")
-    if console_reset_task is not None:
-        console_reset_task.cancel()
-        try:
-            await console_reset_task
-        except asyncio.CancelledError:
-            pass
-    if console_recovery_task is not None:
-        console_recovery_task.cancel()
-        try:
-            await console_recovery_task
-        except asyncio.CancelledError:
-            pass
-    if deleted_cleanup_task is not None:
-        deleted_cleanup_task.cancel()
-        try:
-            await deleted_cleanup_task
-        except asyncio.CancelledError:
-            pass
-    sync_task.cancel()
-    try:
-        await sync_task
-    except asyncio.CancelledError:
-        pass
+    await cancel_tasks(
+        console_reset_task,
+        console_recovery_task,
+        deleted_cleanup_task,
+        sync_task,
+    )
 
     if is_leader:
         scheduler.stop()

@@ -27,7 +27,7 @@ class VirtualModelEntrypointTests(unittest.TestCase):
         self.assertIn("reasoning_effort=reasoning_effort", source)
 
     def test_debug_chat_models_include_virtual_models_first(self):
-        source = Path("app/products/web/admin/__init__.py").read_text(encoding="utf-8")
+        source = Path("app/products/web/admin/models_admin.py").read_text(encoding="utf-8")
 
         self.assertIn("virtual_models = [", source)
         self.assertIn("for resolved in model_aliases.list_virtual_models()", source)
